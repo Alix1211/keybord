@@ -28,6 +28,13 @@ jobs:
             "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
           fi
           test -f "$ANDROID_HOME/platforms/android-35/android.jar"
+      - name: Prepare and smoke-test pinned offline neural model
+        shell: bash
+        run: |
+          python3 tools/prepare_neural.py
+          mkdir -p "$RUNNER_TEMP/neural-test"
+          javac -encoding UTF-8 -d "$RUNNER_TEMP/neural-test" app/src/main/java/com/kane/keyboard/NeuralSpacing.java
+          java -cp "$RUNNER_TEMP/neural-test" com.kane.keyboard.NeuralSpacing app/src/main/assets/neural/vocab.txt app/src/main/assets/neural/weights.bin
       - name: Prepare permanent signing key
         env:
           SIGNING_BUNDLE: ${{ secrets.KANE_SIGNING_BUNDLE_B64 }}
@@ -48,16 +55,20 @@ jobs:
             echo "SIGNING_MODE=permanent" >> "$GITHUB_ENV"
           fi
       - run: gradle --no-daemon :app:assembleDebug
+      - name: Verify packaged offline model
+        run: |
+          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep 'assets/neural/weights.bin'
+          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep 'assets/neural/LICENSE.txt'
       - name: Verify APK certificate
         run: |
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs app/build/outputs/apk/debug/app-debug.apk
-      - run: cp app/build/outputs/apk/debug/app-debug.apk KANE_KEYBOARD_R06.apk
+      - run: cp app/build/outputs/apk/debug/app-debug.apk KANE_KEYBOARD_R07.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: KANE_KEYBOARD_R06
-          path: KANE_KEYBOARD_R06.apk
+          name: KANE_KEYBOARD_R07
+          path: KANE_KEYBOARD_R07.apk
       - name: Publish installable APK
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "r06-build-${{ github.run_number }}" KANE_KEYBOARD_R06.apk --title "KANE Keyboard R06 build ${{ github.run_number }}" --notes "Signing mode: $SIGNING_MODE. Permanent signing via repository secret."
+          gh release create "r07-build-${{ github.run_number }}" KANE_KEYBOARD_R07.apk --title "KANE Keyboard R07 build ${{ github.run_number }}" --notes "Signing mode: $SIGNING_MODE. Permanent signing via repository secret."
