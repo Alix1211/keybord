@@ -28,18 +28,34 @@ jobs:
             "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
           fi
           test -f "$ANDROID_HOME/platforms/android-35/android.jar"
-      - name: Restore development signing key
-        uses: actions/cache@v4
-        with:
-          path: ~/.android/debug.keystore
-          key: kane-keyboard-debug-signing-v1
+      - name: Prepare permanent signing key
+        env:
+          SIGNING_BUNDLE: ${{ secrets.KANE_SIGNING_BUNDLE_B64 }}
+        shell: bash
+        run: |
+          if [ -z "$SIGNING_BUNDLE" ]; then
+            echo "::warning::No permanent signing secret. This is a temporary debug build; reinstall may be required."
+            echo "SIGNING_MODE=temporary-debug" >> "$GITHUB_ENV"
+          else
+            umask 077
+            mkdir -p "$RUNNER_TEMP/kane-signing"
+            printf '%s' "$SIGNING_BUNDLE" | base64 -d > "$RUNNER_TEMP/kane-signing/bundle.zip"
+            unzip -q "$RUNNER_TEMP/kane-signing/bundle.zip" -d "$RUNNER_TEMP/kane-signing"
+            PASS="$(cat "$RUNNER_TEMP/kane-signing/password.txt")"
+            echo "::add-mask::$PASS"
+            echo "KANE_KEYSTORE=$RUNNER_TEMP/kane-signing/kane.p12" >> "$GITHUB_ENV"
+            echo "KANE_KEYSTORE_PASSWORD=$PASS" >> "$GITHUB_ENV"
+            echo "SIGNING_MODE=permanent" >> "$GITHUB_ENV"
+          fi
       - run: gradle --no-daemon :app:assembleDebug
-      - run: cp app/build/outputs/apk/debug/app-debug.apk KANE_KEYBOARD_R04.apk
+      - name: Verify APK certificate
+        run: "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs app/build/outputs/apk/debug/app-debug.apk
+      - run: cp app/build/outputs/apk/debug/app-debug.apk KANE_KEYBOARD_R05.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: KANE_KEYBOARD_R04
-          path: KANE_KEYBOARD_R04.apk
+          name: KANE_KEYBOARD_R05
+          path: KANE_KEYBOARD_R05.apk
       - name: Publish installable APK
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "r04-build-${{ github.run_number }}" KANE_KEYBOARD_R04.apk --title "KANE Keyboard R04 build ${{ github.run_number }}" --notes "Development build. Debug signing key is cached; if cache expires, reinstall may be necessary."
+        run: gh release create "r05-build-${{ github.run_number }}" KANE_KEYBOARD_R05.apk --title "KANE Keyboard R05 build ${{ github.run_number }}" --notes "Signing mode: $SIGNING_MODE. Temporary debug builds require reinstall; permanent builds use the private repository secret."

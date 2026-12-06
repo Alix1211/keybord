@@ -14,7 +14,7 @@ import java.util.*;
 final class Keys extends View {
  interface Tap{void on(String s);}
  final Tap tap; final Paint p=new Paint(3); final SharedPreferences pref;
- final ArrayList<Key> list=new ArrayList<>(); boolean ko=true,shift=false,sym=false,topSymbols=false; boolean light,extraSymbols=false; final RgbLights rgb=new RgbLights();
+ final ArrayList<Key> list=new ArrayList<>(); boolean ko=true,shift=false,sym=false,topSymbols=false; boolean light,extraSymbols=false; String[] candidates=new String[0]; boolean candidateBar=true; final RgbLights rgb=new RgbLights();
  final SparseArray<Runnable> longPresses=new SparseArray<>();final SparseArray<String> pending=new SparseArray<>();
  final SparseArray<String> active=new SparseArray<>(); int deleteId=-1; long lastTime=0; String lastKey="";
  String calibrationTarget=null; interface Calibration {void sample(float x,float y);} Calibration calibration;
@@ -24,9 +24,9 @@ final class Keys extends View {
  String profile(){android.content.res.Configuration c=getResources().getConfiguration();return (c.smallestScreenWidthDp>=600?"tablet":"phone")+(c.orientation==2?"_land_":"_port_");}
  int setting(String k,int def){return pref.getInt(profile()+k,def);}
  float dp(float n){return n*getResources().getDisplayMetrics().density;}
- void reload(){light=pref.getBoolean("light",false);layoutKeys(getWidth(),getHeight());requestLayout();invalidate();}
+ void reload(){candidateBar=setting("candidate_bar",1)==1;light=pref.getBoolean("light",false);layoutKeys(getWidth(),getHeight());requestLayout();invalidate();}
  void update(boolean k,boolean sh,boolean sy){if(ko==k&&shift==sh&&sym==sy)return;ko=k;shift=sh;if(sym!=sy)extraSymbols=false;sym=sy;layoutKeys(getWidth(),getHeight());invalidate();}
- @Override protected void onMeasure(int w,int h){int width=MeasureSpec.getSize(w);int height=(int)dp(setting("height",getResources().getConfiguration().orientation==2?250:280));setMeasuredDimension(width,height+(int)dp(30));}
+ @Override protected void onMeasure(int w,int h){int width=MeasureSpec.getSize(w);int height=(int)dp(setting("height",getResources().getConfiguration().orientation==2?250:280));setMeasuredDimension(width,height+(int)dp(candidateBar?60:30));}
  @Override protected void onSizeChanged(int w,int h,int ow,int oh){layoutKeys(w,h);}
  String[][] rows(){
   String[] nums=(topSymbols?"% ? ! @ # & * ( ) / TOP":"1 2 3 4 5 6 7 8 9 0 TOP").split(" ");
@@ -40,12 +40,13 @@ final class Keys extends View {
  float weight(String s){float base=s.equals("SPACE")?4.9f:(s.equals("한/영")||s.equals("⌫")||s.equals("⇧")||s.equals("↵")?1.25f:s.equals("TOP")?1.1f:1f);return base*(adjustable(s)?setting("w_"+s,100)/100f:1f);}
  void layoutKeys(int w,int h){
   list.clear();if(w==0||h==0)return;
-  String[][] rows=rows();float margin=dp(5),gap=dp(4),toolbar=dp(30),height=(h-toolbar-margin*2-gap*4)/5f;
+  String[][] rows=rows();float margin=dp(5),gap=dp(4),toolbar=dp(30),candidateHeight=candidateBar?dp(30):0,height=(h-toolbar-candidateHeight-margin*2-gap*4)/5f;
   if(height<=0)return;
-  String[] tools={"⚙","PASTE","UNDO","REDO","LEFT","RIGHT","⌨","HIDE"};
+  String[] tools={"⚙","PASTE","SNIP","UNDO","REDO","LEFT","RIGHT","⌨","HIDE"};
   float tw=(w-2*margin)/tools.length;
   for(int i=0;i<tools.length;i++)list.add(new Key(tools[i],new RectF(margin+i*tw,dp(1),margin+(i+1)*tw,toolbar-dp(2)),true));
-  float y=toolbar+margin;
+  if(candidateBar){float cw=(w-2*margin)/3;for(int i=0;i<3;i++)list.add(new Key("CAND"+i,new RectF(margin+i*cw,toolbar,margin+(i+1)*cw,toolbar+candidateHeight-dp(1)),true));}
+  float y=toolbar+candidateHeight+margin;
   float edge=(w-margin*2)*setting("edge_inset",2)/100f;
   float home=(w-margin*2)*setting("home_inset",5)/100f;
   for(int i=0;i<rows.length;i++){
@@ -57,7 +58,8 @@ final class Keys extends View {
   }
  }
  String display(Key k){
-  switch(k.s){case "MORE":return extraSymbols?"1/2":"2/2";case "!?":return sym?"가나다":"!?";case "TOP":return topSymbols?"123":"#+=";case "PASTE":return "붙여넣기";case "UNDO":return "↶";case "REDO":return "↷";case "LEFT":return "←";case "RIGHT":return "→";case "HIDE":return "⌄";case "SPACE":return ko?"한국어":"English";default:return k.s;}
+  if(k.s.startsWith("CAND")){int i=k.s.charAt(4)-48;return i<candidates.length?candidates[i]:"";}
+  switch(k.s){case "SNIP":return "✦";case "MORE":return extraSymbols?"1/2":"2/2";case "!?":return sym?"가나다":"!?";case "TOP":return topSymbols?"123":"#+=";case "PASTE":return "붙여넣기";case "UNDO":return "↶";case "REDO":return "↷";case "LEFT":return "←";case "RIGHT":return "→";case "HIDE":return "⌄";case "SPACE":return ko?"한국어":"English";default:return k.s;}
  }
  void pasteIcon(Canvas c,Key k){
   float x=k.b.centerX(),y=k.b.centerY();p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(1.6f));c.drawRoundRect(x-dp(6),y-dp(7),x+dp(6),y+dp(8),dp(1.5f),dp(1.5f),p);c.drawRoundRect(x-dp(3),y-dp(9),x+dp(3),y-dp(5),dp(1),dp(1),p);p.setStyle(Paint.Style.FILL);
@@ -79,13 +81,13 @@ final class Keys extends View {
   for(Key k:list){
    boolean pressed=active.indexOfValue(k.s)>=0||k.s.equals(calibrationTarget);
    p.setColor(pressed?(light?0xffb5d9ce:0xff42756b):special(k.s)?(light?0xffcbd6d8:0xff303b43):(light?0xffffffff:0xff272f36));
-   if(!k.tool||pressed){
+   if(!k.tool||pressed||k.s.startsWith("CAND")){
     if(mode>0&&!k.tool)rgb.cap(c,k,mode,now,intensity,speed,hue,getWidth(),dp(1),pressed);
     else c.drawRoundRect(k.b,dp(5),dp(5),p);
    }
    p.setColor(mode>0?0xfff3f7ff:light?0xff1b353a:0xffecf1f1);p.setTypeface(Typeface.create("sans-serif-medium",0));p.setTextAlign(Paint.Align.CENTER);
    if(k.tool&&k.s.equals("PASTE")){pasteIcon(c,k);continue;}
-   String label=display(k);p.setTextSize(dp(k.tool?19:label.length()>2?13:22));Paint.FontMetrics fm=p.getFontMetrics();c.drawText(label,k.b.centerX(),k.b.centerY()-(fm.ascent+fm.descent)/2,p);
+   String label=display(k);p.setTextSize(dp(k.s.startsWith("CAND")?13:k.tool?19:label.length()>2?13:22));if(k.s.startsWith("CAND")){while(label.length()>1&&p.measureText(label)>k.b.width()-dp(12))label=label.substring(0,label.length()-1);if(!label.equals(display(k)))label+="…";}Paint.FontMetrics fm=p.getFontMetrics();c.drawText(label,k.b.centerX(),k.b.centerY()-(fm.ascent+fm.descent)/2,p);
    String sec=setting("secondary_labels",1)==1?secondary(k.s):null;
    if(sec!=null){p.setTextSize(dp(10));p.setTextAlign(Paint.Align.RIGHT);p.setColor(mode>0?0xff9eaec7:light?0xff708080:0xffa1aab0);c.drawText(sec,k.b.right-dp(4),k.b.top+dp(11),p);}
   }
@@ -128,6 +130,7 @@ final class Keys extends View {
   int ms=Math.max(5,Math.min(150,setting("vib_ms",65))),strength=Math.max(1,Math.min(255,setting("vib_amp",255)));
   try{if(Build.VERSION.SDK_INT>=26)v.vibrate(VibrationEffect.createOneShot(ms,v.hasAmplitudeControl()?strength:VibrationEffect.DEFAULT_AMPLITUDE));else v.vibrate(ms);}catch(SecurityException ignored){}
  }
+ void showCandidates(String[] values){candidates=values;invalidate();}
  void calibrationSample(float x,float y){
   if(calibration==null||calibrationTarget==null)return;
   for(Key k:list)if(k.s.equals(calibrationTarget)){calibration.sample(100*(x-k.b.centerX())/k.b.width(),100*(y-k.b.centerY())/k.b.height());return;}
@@ -144,7 +147,7 @@ final class Keys extends View {
     else {
      String sec=secondary(k.s);
      // Long press is optional: preserve immediate input when disabled.
-     if(sec!=null&&setting("long_symbols",0)==1){
+     if(sec!=null&&setting("long_symbols",1)==1){
       // Complete earlier pending keys in down order before a new pointer is processed.
       finishPendingExcept(id);
       pending.put(id,k.s);

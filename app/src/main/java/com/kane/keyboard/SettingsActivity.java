@@ -1,24 +1,41 @@
 package com.kane.keyboard;
 import android.app.Activity;import android.os.Bundle;import android.content.*;import android.provider.Settings;import android.view.*;import android.view.inputmethod.InputMethodManager;import android.widget.*;import android.graphics.Color;
+import org.json.*;import java.io.*;import java.nio.charset.StandardCharsets;import android.app.AlertDialog;
 
 public class SettingsActivity extends Activity{
- android.content.SharedPreferences p;LinearLayout root;Keys preview;String profile; TextView calibrationLabel; int calibrationIndex=0, samples=0; float sumX=0,sumY=0;
+ android.content.SharedPreferences p;LinearLayout root;Keys preview;String profile; CorrectionEngine engine; TextView calibrationLabel; int calibrationIndex=0, samples=0; float sumX=0,sumY=0;
  int dp(int n){return (int)(n*getResources().getDisplayMetrics().density);}
- @Override public void onCreate(Bundle b){super.onCreate(b);p=getSharedPreferences("kane",0);android.content.res.Configuration c=getResources().getConfiguration();profile=(c.smallestScreenWidthDp>=600?"tablet":"phone")+(c.orientation==2?"_land_":"_port_");render();}
+ @Override public void onCreate(Bundle b){super.onCreate(b);p=getSharedPreferences("kane",0);engine=new CorrectionEngine(this);android.content.res.Configuration c=getResources().getConfiguration();profile=(c.smallestScreenWidthDp>=600?"tablet":"phone")+(c.orientation==2?"_land_":"_port_");render();}
  void render(){ScrollView scroll=new ScrollView(this);root=new LinearLayout(this);root.setOrientation(1);root.setPadding(dp(18),dp(16),dp(18),dp(24));root.setBackgroundColor(0xfff2f5f4);scroll.addView(root);setContentView(scroll);
- label("KANE KEYBOARD",26);label("R04 · 양손 엄지 입력 최적화",15);label("1. 키보드 활성화  2. 기본 키보드 선택",15);
+ label("KANE KEYBOARD",26);label("R05 · 양손 엄지 입력 최적화",15);label("1. 키보드 활성화  2. 기본 키보드 선택",15);
  button("키보드 활성화",()->startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)));
  button("기본 키보드 선택",()->((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showInputMethodPicker());
  Switch theme=new Switch(this);theme.setText("밝은 키보드");theme.setChecked(p.getBoolean("light",false));theme.setOnCheckedChangeListener((v,on)->{p.edit().putBoolean("light",on).apply();preview.reload();});root.addView(theme);
  label("현재 화면별 설정: "+profile,14);
  preview=new Keys(this,k->{ });root.addView(preview,new LinearLayout.LayoutParams(-1,-2));
+ label("개인 교정 엔진",20);
+ toggle("추천 단어바","candidate_bar",1);
+ toggle("개인 오타 교정 후보","typo",1);
+ toggle("띄어쓰기 교정 후보","spacing",1);
+ toggle("단어 및 문장 추천","recommend",1);
+ toggle("기본 단어 사전 및 띄어쓰기 규칙","general_dictionary",1);
+ toggle("교정 선택 학습","learning",1);
+ toggle("두 번 이상 확인한 오타 자동 교정 (스페이스 입력 시)","auto_confirmed",0);
+ label("개인 사전: "+CorrectionEngine.array(engine.data(),"corrections").length()+"개 · 단축 문구: "+CorrectionEngine.array(engine.data(),"snippets").length()+"개",15);
+ button("개인 사전 JSON 가져오기",()->openJson());
+ button("개인 사전 및 설정 백업 내보내기",()->exportJson());
+ button("개인 교정 규칙 추가",()->editRule());
+ button("개인 교정 규칙 삭제",()->removeEntry("corrections","교정 규칙 삭제"));
+ button("개인 단축 문구 추가",()->editSnippet());
+ button("개인 단축 문구 삭제",()->removeEntry("snippets","단축 문구 삭제"));
+ button("학습·개인 사전 초기화",()->new AlertDialog.Builder(this).setTitle("개인 사전 초기화").setMessage("개인 교정 규칙, 추천 단어와 단축 문구를 삭제합니다. 키보드 설정은 유지됩니다.").setPositiveButton("삭제",(d,w)->{engine.save(new JSONObject());render();}).setNegativeButton("취소",null).show());
  label("RGB 조명",20);
  choice("조명 효과","rgb_mode",new String[]{"끄기","RGB 웨이브","터치 리플","타건 잔광","숨쉬기","단색 네온"},0);
  slider("조명 밝기 (%)","rgb_brightness",0,100,65);
  slider("조명 속도 (%)","rgb_speed",25,150,50);
  slider("기본 색상 (색상환)","rgb_hue",0,359,195);
  toggle("보조 특수문자 표시","secondary_labels",1);
- toggle("길게 눌러 특수문자 입력 (선택 시 글쇠 입력 판정 변경)","long_symbols",0);
+ toggle("길게 눌러 특수문자 입력 (선택 시 글쇠 입력 판정 변경)","long_symbols",1);
  slider("길게 누르기 시간 (ms)","long_ms",250,800,420);
  slider("자판 높이 (상단 기능바 제외)","height",180,360,getResources().getConfiguration().orientation==2?250:280);
  toggle("누르는 순간 입력 (끄면 손을 뗄 때)","input_on_down",1);
@@ -38,8 +55,19 @@ public class SettingsActivity extends Activity{
  button("측정 중지",()->{preview.calibrationTarget=null;preview.calibration=null;preview.invalidate();calibrationLabel.setText("측정 중지");});
  for(String s:Keys.TARGETS){String name=s.equals("SPACE")?"스페이스바":s;slider(name+" 키 너비 (%)","w_"+s,75,150,100);slider(name+" 터치 가중치 (%)","hit_"+s,80,125,100);slider(name+" 터치 중심 좌우 (%)","dx_"+s,-30,30,0);slider(name+" 터치 중심 상하 (%)","dy_"+s,-30,30,0);}
  button("현재 화면 설정 초기화",()->{android.content.SharedPreferences.Editor e=p.edit();for(String k:p.getAll().keySet())if(k.startsWith(profile))e.remove(k);e.apply();render();});
- label("입력 테스트",20);EditText edit=new EditText(this);edit.setHint("여기에 입력해 보세요");edit.setMinLines(2);root.addView(edit);label("R04은 숫자/기호열 전환, 상단 기능바 및 줄별 들여쓰기를 지원합니다. 실행 취소·다시 실행은 입력 앱 지원에 따라 동작합니다. 일반 입력 내용을 수집하지 않습니다. 자동 문장 교정과 사전 기능은 아직 없습니다.",14);
+ label("입력 테스트",20);EditText edit=new EditText(this);edit.setHint("여기에 입력해 보세요");edit.setMinLines(2);root.addView(edit);label("R05: 개인 사전, 규칙 기반 띄어쓰기, 추천 및 명시적 교정 선택 학습. 인터넷 연결 없이 작동합니다. 통계·AI 모델은 아직 미탑재입니다.",14);
  }
+ void openJson(){Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,501);}
+ void exportJson(){Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.setType("application/json");i.addCategory(Intent.CATEGORY_OPENABLE);i.putExtra(Intent.EXTRA_TITLE,"KANE_KEYBOARD_BACKUP.json");startActivityForResult(i,502);}
+ @Override protected void onActivityResult(int req,int result,Intent data){
+  super.onActivityResult(req,result,data);if(result!=RESULT_OK||data==null||data.getData()==null)return;
+  try{if(req==501){ByteArrayOutputStream b=new ByteArrayOutputStream();try(InputStream in=getContentResolver().openInputStream(data.getData())){if(in==null)throw new IOException();byte[] buf=new byte[8192];int n;while((n=in.read(buf))!=-1){if(b.size()+n>4000000)throw new IOException("파일이 너무 큽니다");b.write(buf,0,n);}}JSONObject j=new JSONObject(b.toString("UTF-8"));if(!j.has("corrections")&&!j.has("dictionary")&&!j.has("word_suggestions")&&!j.has("phrase_suggestions")&&!j.has("ambiguous_candidates")&&!j.has("snippets"))throw new JSONException("지원하지 않는 사전 형식");int count=engine.importJson(j);if(j.has("settings"))engine.restoreSettings(j);Toast.makeText(this,"가져오기 완료: 교정 규칙 "+count+"개",Toast.LENGTH_LONG).show();render();}
+  else if(req==502){try(OutputStream out=getContentResolver().openOutputStream(data.getData())){if(out==null)throw new IOException();out.write(engine.backup().toString(2).getBytes(StandardCharsets.UTF_8));}Toast.makeText(this,"백업 완료",Toast.LENGTH_SHORT).show();}}
+  catch(Exception e){Toast.makeText(this,"파일 처리 실패: "+e.getMessage(),Toast.LENGTH_LONG).show();}
+ }
+ void editRule(){LinearLayout fields=new LinearLayout(this);fields.setOrientation(1);EditText a=new EditText(this),b=new EditText(this);a.setHint("오타 (2글자 이상)");b.setHint("교정할 표현");fields.addView(a);fields.addView(b);new AlertDialog.Builder(this).setTitle("개인 교정 규칙").setView(fields).setPositiveButton("추가",(d,w)->{try{engine.addRule(a.getText().toString(),b.getText().toString());render();}catch(Exception e){Toast.makeText(this,"추가 실패",0).show();}}).setNegativeButton("취소",null).show();}
+ void editSnippet(){EditText a=new EditText(this);a.setHint("개인 메일 또는 자주 쓰는 문구");new AlertDialog.Builder(this).setTitle("단축 문구").setView(a).setPositiveButton("추가",(d,w)->{try{engine.addSnippet(a.getText().toString());render();}catch(Exception e){Toast.makeText(this,"추가 실패",0).show();}}).setNegativeButton("취소",null).show();}
+ void removeEntry(String key,String title){JSONArray a=CorrectionEngine.array(engine.data(),key);if(a.length()==0){Toast.makeText(this,"저장된 항목 없음",0).show();return;}String[] labels=new String[a.length()];for(int i=0;i<labels.length;i++){JSONObject x=a.optJSONObject(i);labels[i]=x==null?a.optString(i):x.optString("from")+" → "+x.optString("to")+" ("+x.optInt("accepted")+")";}new AlertDialog.Builder(this).setTitle(title).setItems(labels,(d,i)->new AlertDialog.Builder(this).setMessage(labels[i]+" 삭제?").setPositiveButton("삭제",(q,w)->{try{engine.remove(key,i);render();}catch(Exception ignored){}}).setNegativeButton("취소",null).show()).show();}
  void nextTarget(){
   if(calibrationIndex>=Keys.TARGETS.length){preview.calibrationTarget=null;preview.calibration=null;preview.invalidate();calibrationLabel.setText("측정 완료. 보정값을 저장했습니다.");return;}
   String target=Keys.TARGETS[calibrationIndex];preview.calibrationTarget=target;
