@@ -6,17 +6,21 @@ public class SettingsActivity extends Activity{
  int dp(int n){return (int)(n*getResources().getDisplayMetrics().density);}
  @Override public void onCreate(Bundle b){super.onCreate(b);p=getSharedPreferences("kane",0);android.content.res.Configuration c=getResources().getConfiguration();profile=(c.smallestScreenWidthDp>=600?"tablet":"phone")+(c.orientation==2?"_land_":"_port_");render();}
  void render(){ScrollView scroll=new ScrollView(this);root=new LinearLayout(this);root.setOrientation(1);root.setPadding(dp(18),dp(16),dp(18),dp(24));root.setBackgroundColor(0xfff2f5f4);scroll.addView(root);setContentView(scroll);
- label("KANE KEYBOARD",26);label("R02 · 양손 엄지 입력 최적화",15);label("1. 키보드 활성화  2. 기본 키보드 선택",15);
+ label("KANE KEYBOARD",26);label("R03 · 양손 엄지 입력 최적화",15);label("1. 키보드 활성화  2. 기본 키보드 선택",15);
  button("키보드 활성화",()->startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)));
  button("기본 키보드 선택",()->((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showInputMethodPicker());
  Switch theme=new Switch(this);theme.setText("밝은 키보드");theme.setChecked(p.getBoolean("light",false));theme.setOnCheckedChangeListener((v,on)->{p.edit().putBoolean("light",on).apply();preview.reload();});root.addView(theme);
  label("현재 화면별 설정: "+profile,14);
  preview=new Keys(this,k->{ });root.addView(preview,new LinearLayout.LayoutParams(-1,-2));
- slider("키보드 높이","height",180,360,getResources().getConfiguration().orientation==2?250:280);
+ slider("자판 높이 (상단 기능바 제외)","height",180,360,getResources().getConfiguration().orientation==2?250:280);
  toggle("누르는 순간 입력 (끄면 손을 뗄 때)","input_on_down",1);
  toggle("키 입력 진동","vibration",1);
- slider("진동 강도","vib_amp",1,255,120);
- slider("진동 길이 (ms)","vib_ms",5,40,18);
+ slider("진동 강도","vib_amp",1,255,255);
+ slider("진동 길이 (ms)","vib_ms",5,150,65);
+ toggle("시스템 키보드 진동 사용 (끄면 직접 진동)","system_haptic",0);
+ button("진동 테스트",()->preview.vibrateKey());
+ slider("첫 글자줄 양쪽 여백 (%)","edge_inset",0,5,2);
+ slider("ㅁ·ㅣ 줄 추가 들여쓰기 (%)","home_inset",0,8,5);
  toggle("키 입력 효과음","sound",0);
  slider("터치 허용 범위 (dp)","tolerance",0,28,12);
  slider("같은 키 중복 방지 (ms, 0=사용 안 함)","debounce",0,90,0);
@@ -26,7 +30,7 @@ public class SettingsActivity extends Activity{
  button("측정 중지",()->{preview.calibrationTarget=null;preview.calibration=null;preview.invalidate();calibrationLabel.setText("측정 중지");});
  for(String s:Keys.TARGETS){String name=s.equals("SPACE")?"스페이스바":s;slider(name+" 키 너비 (%)","w_"+s,75,150,100);slider(name+" 터치 가중치 (%)","hit_"+s,80,125,100);slider(name+" 터치 중심 좌우 (%)","dx_"+s,-30,30,0);slider(name+" 터치 중심 상하 (%)","dy_"+s,-30,30,0);}
  button("현재 화면 설정 초기화",()->{android.content.SharedPreferences.Editor e=p.edit();for(String k:p.getAll().keySet())if(k.startsWith(profile))e.remove(k);e.apply();render();});
- label("입력 테스트",20);EditText edit=new EditText(this);edit.setHint("여기에 입력해 보세요");edit.setMinLines(2);root.addView(edit);label("R02는 멀티터치와 직접 터치 보정 기능을 제공합니다. 일반 입력 내용을 수집하지 않습니다. 자동 문장 교정과 사전 기능은 아직 없습니다.",14);
+ label("입력 테스트",20);EditText edit=new EditText(this);edit.setHint("여기에 입력해 보세요");edit.setMinLines(2);root.addView(edit);label("R03은 숫자/기호열 전환, 상단 기능바 및 줄별 들여쓰기를 지원합니다. 실행 취소·다시 실행은 입력 앱 지원에 따라 동작합니다. 일반 입력 내용을 수집하지 않습니다. 자동 문장 교정과 사전 기능은 아직 없습니다.",14);
  }
  void nextTarget(){
   if(calibrationIndex>=Keys.TARGETS.length){preview.calibrationTarget=null;preview.calibration=null;preview.invalidate();calibrationLabel.setText("측정 완료. 보정값을 저장했습니다.");return;}

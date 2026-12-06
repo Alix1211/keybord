@@ -17,12 +17,19 @@ public class KaneIME extends InputMethodService {
  @Override public boolean onEvaluateFullscreenMode(){return false;}
  void flush(){InputConnection c=getCurrentInputConnection();if(c!=null)c.finishComposingText();h.clear();}
  @Override public void onUpdateSelection(int a,int b,int ns,int ne,int cs,int ce){super.onUpdateSelection(a,b,ns,ne,cs,ce);if(!h.show().isEmpty()&&ce>=0&&ne!=ce){flush();}}
+ void moveCursor(InputConnection c,int key){c.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,key));c.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,key));}
  void press(String k){
   InputConnection c=getCurrentInputConnection();if(c==null)return;
   switch(k){
   case "⇧":shift=!shift;break;
   case "한/영":flush();korean=!korean;symbol=false;shift=false;break;
   case "!?":flush();symbol=!symbol;shift=false;break;
+  case "PASTE":flush();c.performContextMenuAction(android.R.id.paste);break;
+  case "UNDO":flush();c.performContextMenuAction(android.R.id.undo);break;
+  case "REDO":flush();c.performContextMenuAction(android.R.id.redo);break;
+  case "LEFT":flush();moveCursor(c,KeyEvent.KEYCODE_DPAD_LEFT);break;
+  case "RIGHT":flush();moveCursor(c,KeyEvent.KEYCODE_DPAD_RIGHT);break;
+  case "HIDE":flush();requestHideSelf(0);break;
   case "⚙":flush();startActivity(new Intent(this,SettingsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));break;
   case "⌨":flush();((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showInputMethodPicker();break;
   case "⌫":if(h.back())c.setComposingText(h.show(),1);else{CharSequence s=c.getSelectedText(0);if(s!=null&&s.length()>0)c.commitText("",1);else if(!c.deleteSurroundingTextInCodePoints(1,0)){c.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DEL));c.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,KeyEvent.KEYCODE_DEL));}}break;
