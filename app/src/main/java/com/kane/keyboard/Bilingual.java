@@ -9,14 +9,14 @@ final class Bilingual {
  Bilingual(Context c){context=c;}
  synchronized SQLiteDatabase open()throws IOException{
   if(db!=null&&db.isOpen())return db;
-  File f=new File(context.getFilesDir(),"bilingual-r08.db");
+  File f=new File(context.getFilesDir(),"bilingual-r09.db");
   if(!f.exists()){File tmp=new File(f.getPath()+".tmp");try(InputStream in=context.getAssets().open("dictionary/words.db");OutputStream out=new FileOutputStream(tmp)){byte[] buf=new byte[32768];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);}if(!tmp.renameTo(f))throw new IOException("dictionary copy");}
   db=SQLiteDatabase.openDatabase(f.getPath(),null,SQLiteDatabase.OPEN_READONLY);return db;
  }
  synchronized List<String> lookup(String word)throws Exception{
-  boolean korean=word.matches("[가-힣 ]+");String query=korean?"select en from words where ko=? order by rank,length(en),en limit 12":"select ko from words where en=? collate nocase order by rank,length(ko),ko limit 12";
+  boolean korean=word.matches("[가-힣 ]+");String query=korean?"select en from words where replace(ko,' ','')=? order by rank,case when ko=? then 0 else 1 end,en limit 1":"select ko from words where en=? collate nocase order by rank,length(ko),ko limit 1";
   LinkedHashSet<String> values=new LinkedHashSet<>();
-  try(Cursor c=open().rawQuery(query,new String[]{word})){while(c.moveToNext())values.add(c.getString(0));}
+  try(Cursor c=open().rawQuery(query,korean?new String[]{word.replace(" ",""),word}:new String[]{word})){while(c.moveToNext())values.add(c.getString(0));}
   return new ArrayList<>(values);
  }
  synchronized void close(){if(db!=null){db.close();db=null;}}

@@ -7,7 +7,7 @@ public class SettingsActivity extends Activity{
  int dp(int n){return (int)(n*getResources().getDisplayMetrics().density);}
  @Override public void onCreate(Bundle b){super.onCreate(b);p=getSharedPreferences("kane",0);engine=new CorrectionEngine(this);android.content.res.Configuration c=getResources().getConfiguration();profile=(c.smallestScreenWidthDp>=600?"tablet":"phone")+(c.orientation==2?"_land_":"_port_");render();}
  void render(){ScrollView scroll=new ScrollView(this);root=new LinearLayout(this);root.setOrientation(1);root.setPadding(dp(18),dp(16),dp(18),dp(24));root.setBackgroundColor(0xfff2f5f4);scroll.addView(root);setContentView(scroll);
- label("KANE KEYBOARD",26);label("R08 · 개인 학습 및 한영 사전",15);label("1. 키보드 활성화  2. 기본 키보드 선택",15);
+ label("KANE KEYBOARD",26);label("R09 · 한영 즉시 변환",15);label("1. 키보드 활성화  2. 기본 키보드 선택",15);
  button("키보드 활성화",()->startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)));
  button("기본 키보드 선택",()->((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showInputMethodPicker());
  Switch theme=new Switch(this);theme.setText("밝은 키보드");theme.setChecked(p.getBoolean("light",false));theme.setOnCheckedChangeListener((v,on)->{p.edit().putBoolean("light",on).apply();preview.reload();});root.addView(theme);
@@ -23,7 +23,7 @@ public class SettingsActivity extends Activity{
  toggle("직접 지우고 다시 쓴 오타 학습 (반복 시 후보 등록)","passive_learning",0);
  toggle("이메일·단축 문구 자동 추천","snippet_suggest",1);
  toggle("오프라인 한영·영한 사전","translation",1);
- label("단어 입력 후 한↔EN 버튼을 누르면 번역 후보가 나옵니다. 긴 용어는 선택 후 실행하세요.",14);
+ label("단어 입력 후 한↔EN 버튼을 누르면 바로 변환됩니다. 긴 용어는 선택 후 실행하세요. 되돌리기 버튼으로 복원할 수 있습니다.",14);
  toggle("온디바이스 통계 추천·띄어쓰기","statistical",1);
  toggle("오프라인 신경망 띄어쓰기","neural",1);
  toggle("고신뢰 신경망 자동 띄어쓰기 (스페이스 입력 시)","neural_auto",0);
@@ -68,7 +68,7 @@ public class SettingsActivity extends Activity{
  button("측정 중지",()->{preview.calibrationTarget=null;preview.calibration=null;preview.invalidate();calibrationLabel.setText("측정 중지");});
  for(String s:Keys.TARGETS){String name=s.equals("SPACE")?"스페이스바":s;slider(name+" 키 너비 (%)","w_"+s,75,150,100);slider(name+" 터치 가중치 (%)","hit_"+s,80,125,100);slider(name+" 터치 중심 좌우 (%)","dx_"+s,-30,30,0);slider(name+" 터치 중심 상하 (%)","dy_"+s,-30,30,0);}
  button("현재 화면 설정 초기화",()->{android.content.SharedPreferences.Editor e=p.edit();for(String k:p.getAll().keySet())if(k.startsWith(profile))e.remove(k);e.apply();render();});
- label("입력 테스트",20);EditText edit=new EditText(this);edit.setHint("여기에 입력해 보세요");edit.setMinLines(2);root.addView(edit);label("R08: 개인 사전 + 통계 + 신경망 + 오프라인 한영·영한 단어 변환. 직접 수정 학습은 선택 사항입니다. 외부 AI 전송은 별도 확인 후 실행합니다.",14);
+ label("입력 테스트",20);EditText edit=new EditText(this);edit.setHint("여기에 입력해 보세요");edit.setMinLines(2);root.addView(edit);label("R09: 개인 사전 + 통계 + 신경망 + 오프라인 한영·영한 단어 변환. 직접 수정 학습은 선택 사항입니다. 외부 AI 전송은 별도 확인 후 실행합니다.",14);
  }
  void openJson(){Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,501);}
  void exportJson(){Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.setType("application/json");i.addCategory(Intent.CATEGORY_OPENABLE);i.putExtra(Intent.EXTRA_TITLE,"KANE_KEYBOARD_BACKUP.json");startActivityForResult(i,502);}

@@ -70,7 +70,7 @@ public class KaneIME extends InputMethodService {
   if(keys==null||engine==null)return;
   candidates=new ArrayList<>(current(getCurrentInputConnection()));if(!sensitive&&!selected&&enabled("neural",1)&&enabled("spacing",1)&&!neuralInput.isEmpty()&&neuralInput.equals(recent(getCurrentInputConnection()))&&!neuralInput.equals(neuralOutput)&&candidates.size()<3){engine.add(candidates,new CorrectionEngine.Candidate(neuralInput,neuralOutput,"neural_sentence",false));}String[] labels=new String[candidates.size()];for(int i=0;i<labels.length;i++)labels[i]=candidates.get(i).to;keys.showCandidates(labels);
  }
- boolean validSuffix(String text,CorrectionEngine.Candidate a){return a.kind.equals("snippet")?CorrectionEngine.snippetToken(text).equals(a.from):CorrectionEngine.suffix(text,a.from);}
+ boolean validSuffix(String text,CorrectionEngine.Candidate a){return a.kind.equals("snippet")?CorrectionEngine.snippetToken(text).equals(a.from):a.kind.equals("translation")?Bilingual.tail(text).equals(a.from):CorrectionEngine.suffix(text,a.from);}
  boolean replace(InputConnection c,CorrectionEngine.Candidate a,boolean learn){
   if(c==null||selected||a==null||(sensitive&&!(emailField&&a.kind.equals("snippet")))||!validSuffix(before(c),a))return false;
   flush();if(!validSuffix(before(c),a))return false;
@@ -132,17 +132,23 @@ public class KaneIME extends InputMethodService {
  }
  void translate(InputConnection c){
   if(sensitive||bilingual==null||!enabled("translation",1))return;
-  final String original=selected?(c.getSelectedText(0)==null?"":c.getSelectedText(0).toString()):Bilingual.tail(before(c));
+  // Commit composing Hangul before reading the token; don't lose its last syllable.
+  final boolean selection=selected;
+  if(!selection)flush();
+  CharSequence sel=selection?c.getSelectedText(0):null;
+  final String original=selection?(sel==null?"":sel.toString()):Bilingual.tail(before(c));
   if(original.trim().isEmpty()||original.length()>60)return;
-  final boolean selection=selected;final int epoch=editorEpoch;
+  final int epoch=editorEpoch;final String snapshot=before(c);
   neuralWorker.execute(()->{try{List<String> list=bilingual.lookup(original.trim());handler.post(()->{
    if(epoch!=editorEpoch||c!=getCurrentInputConnection()||sensitive)return;
-   if(list.isEmpty()){android.widget.Toast.makeText(this,"내장 사전에 없는 단어입니다.",0).show();return;}
-   String[] labels=list.toArray(new String[0]);showDialog(new AlertDialog.Builder(this).setTitle(original+" · 한영/영한").setItems(labels,(d,i)->{
-    if(epoch!=editorEpoch||c!=getCurrentInputConnection()||sensitive)return;
-    if(selection){CharSequence current=c.getSelectedText(0);if(current!=null&&original.equals(current.toString())){flush();c.commitText(labels[i],1);clearEdit();scheduleRefresh();}}
-    else if(!selected&&Bilingual.tail(before(c)).equals(original)){replace(c,new CorrectionEngine.Candidate(original,labels[i],"translation",false),false);scheduleRefresh();}
-   }).setNegativeButton("취소",null).create());
+   if(list.isEmpty()){android.widget.Toast.makeText(this,"사전에 없는 단어입니다: "+original,0).show();return;}
+   String result=list.get(0);
+   if(selection){
+    CharSequence current=c.getSelectedText(0);
+    if(current!=null&&original.equals(current.toString())){flush();if(c.commitText(result,1)){lastFix=new CorrectionEngine.Candidate(original,result,"translation",false);lastTail=result;clearEdit();scheduleRefresh();}}
+   }else if(!selected&&before(c).equals(snapshot)&&Bilingual.tail(snapshot).equals(original)){
+    replace(c,new CorrectionEngine.Candidate(original,result,"translation",false),false);scheduleRefresh();
+   }
   });}catch(Exception e){handler.post(()->android.widget.Toast.makeText(this,"사전 읽기 실패",0).show());}});
  }
  void press(String k){
