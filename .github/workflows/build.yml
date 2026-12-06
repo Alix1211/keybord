@@ -34,8 +34,8 @@ jobs:
         shell: bash
         run: |
           if [ -z "$SIGNING_BUNDLE" ]; then
-            echo "::warning::No permanent signing secret. This is a temporary debug build; reinstall may be required."
-            echo "SIGNING_MODE=temporary-debug" >> "$GITHUB_ENV"
+            echo "::error::KANE_SIGNING_BUNDLE_B64 is missing; refusing to publish an incompatible APK."
+            exit 1
           else
             umask 077
             mkdir -p "$RUNNER_TEMP/kane-signing"
@@ -60,4 +60,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "r05-build-${{ github.run_number }}" KANE_KEYBOARD_R05.apk --title "KANE Keyboard R05 build ${{ github.run_number }}" --notes "Signing mode: $SIGNING_MODE. Temporary debug builds require reinstall; permanent builds use the private repository secret."
+          gh release create "r05-build-${{ github.run_number }}" KANE_KEYBOARD_R05.apk --title "KANE Keyboard R05 build ${{ github.run_number }}" --notes "Signing mode: $SIGNING_MODE. Permanent signing via repository secret."
