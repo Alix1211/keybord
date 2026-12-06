@@ -1,0 +1,7 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'com.kane.keyboard'
+    compileSdk 35
+    defaultConfig { applicationId 'com.kane.keyboard'; minSdk 23; targetSdk 34; versionCode 1; versionName '1.0-R01' }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}

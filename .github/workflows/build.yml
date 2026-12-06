@@ -1,0 +1,36 @@
+name: KANE Keyboard APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Restore development signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: kane-keyboard-debug-signing-v1
+      - run: gradle --no-daemon :app:assembleDebug
+      - run: cp app/build/outputs/apk/debug/app-debug.apk KANE_KEYBOARD_R01.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KANE_KEYBOARD_R01
+          path: KANE_KEYBOARD_R01.apk
+      - name: Publish installable APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "r01-build-${{ github.run_number }}" KANE_KEYBOARD_R01.apk --title "KANE Keyboard R01 build ${{ github.run_number }}" --notes "Development build. Debug signing key is cached; if cache expires, reinstall may be necessary."
