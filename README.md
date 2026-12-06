@@ -1,4 +1,4 @@
-# KANE KEYBOARD R09
+# KANE KEYBOARD R10
 R06 settings and dictionary retained. Adds a native Java CNN inference implementation for Korean spacing with pretrained weights from [jeongukjae/korean-spacing-model](https://github.com/jeongukjae/korean-spacing-model), MIT license, pinned revision f85013127a75a5b1c49ade249caa46412309d03c. Build verifies upstream blob IDs, packs weights, runs Java smoke test, includes MIT notice and checks APK assets. Offline neural inference changes only spaces, never characters; high-confidence candidate preview and optional automatic token spacing. Local spelling remains dictionary-based. AI button supports explicit Android share to a chosen external AI app (manual copy-back) or optional HTTPS proxy with reviewed result. No API key in APK. Proxy needs deployment/account credentials separately. No passive correction learning or automatic touch adaptation yet. Android device testing required. Fixed signing key retained.
 
 ## R08
@@ -6,3 +6,6 @@ Adds local registered snippet prefix suggestions (email-only in email fields, no
 
 ## R09
 Replaces Kengdic with the English glosses from the NIKL Korean Basic Dictionary derived by basickorean/basickorean-vocab (CC BY-SA 2.0 Korea, pinned 01516acf2c5c9796e3ccfe2b89b1d75a7536b5a1). Separate original common and professional defaults, no unverified fallback. One-tap replacement without a modal; flush Hangul composition before reading; exact word lookup and selection lookup, undo. Tests run using the same SQL ordering as Android: user-reported regressions, independent source-only headwords, reverse lookup. Data attribution and license packaged. No contextual disambiguation or automatic online fallback. Physical device testing remains required.
+
+## R10
+Settings-only usability revision: persistent real IME test editor outside the scroll view, four tabs (layout, correction, extras, personal dictionary), compact per-key selector with four existing sliders, collapsible calibration preview, and live profile preference reload in the IME. No dictionary, key geometry defaults, or correction-engine changes. Android adjustResize and no-extract test field. Physical-device layout and typing verification remain necessary.
