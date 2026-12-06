@@ -35,6 +35,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/neural-test"
           javac -encoding UTF-8 -d "$RUNNER_TEMP/neural-test" app/src/main/java/com/kane/keyboard/NeuralSpacing.java
           java -cp "$RUNNER_TEMP/neural-test" com.kane.keyboard.NeuralSpacing app/src/main/assets/neural/vocab.txt app/src/main/assets/neural/weights.bin
+      - name: Prepare and validate bilingual dictionary
+        run: python3 tools/prepare_dictionary.py
       - name: Prepare permanent signing key
         env:
           SIGNING_BUNDLE: ${{ secrets.KANE_SIGNING_BUNDLE_B64 }}
@@ -59,16 +61,17 @@ jobs:
         run: |
           unzip -l app/build/outputs/apk/debug/app-debug.apk | grep 'assets/neural/weights.bin'
           unzip -l app/build/outputs/apk/debug/app-debug.apk | grep 'assets/neural/LICENSE.txt'
+          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep 'assets/dictionary/words.db'
       - name: Verify APK certificate
         run: |
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs app/build/outputs/apk/debug/app-debug.apk
-      - run: cp app/build/outputs/apk/debug/app-debug.apk KANE_KEYBOARD_R07.apk
+      - run: cp app/build/outputs/apk/debug/app-debug.apk KANE_KEYBOARD_R08.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: KANE_KEYBOARD_R07
-          path: KANE_KEYBOARD_R07.apk
+          name: KANE_KEYBOARD_R08
+          path: KANE_KEYBOARD_R08.apk
       - name: Publish installable APK
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "r07-build-${{ github.run_number }}" KANE_KEYBOARD_R07.apk --title "KANE Keyboard R07 build ${{ github.run_number }}" --notes "Signing mode: $SIGNING_MODE. Permanent signing via repository secret."
+          gh release create "r08-build-${{ github.run_number }}" KANE_KEYBOARD_R08.apk --title "KANE Keyboard R08 build ${{ github.run_number }}" --notes "Signing mode: $SIGNING_MODE. Permanent signing via repository secret."

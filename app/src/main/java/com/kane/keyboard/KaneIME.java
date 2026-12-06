@@ -16,12 +16,16 @@ import android.view.WindowManager;
 public class KaneIME extends InputMethodService {
  final Hangul h=new Hangul();
  boolean korean=true,shift=false,symbol=false; Keys keys;
- CorrectionEngine engine; HybridEngine hybrid; volatile NeuralSpacing neural; final java.util.concurrent.ExecutorService neuralWorker=java.util.concurrent.Executors.newSingleThreadExecutor(); String neuralInput="",neuralOutput=""; int neuralTicket=0; final Runnable neuralTask=()->neuralSuggest(); boolean selected=false; int editorEpoch=0; boolean sensitive=true; final Handler handler=new Handler(Looper.getMainLooper()); List<CorrectionEngine.Candidate> candidates=new ArrayList<>(); CorrectionEngine.Candidate lastFix; String lastTail=""; final Runnable refreshTask=()->refresh();
- @Override public View onCreateInputView(){engine=new CorrectionEngine(this);hybrid=new HybridEngine(this);keys=new Keys(this,k->press(k));scheduleRefresh();return keys;}
- @Override public void onStartInput(EditorInfo info,boolean restarting){super.onStartInput(info,restarting);h.clear();editorEpoch++;neuralTicket++;neuralInput="";neuralOutput="";selected=false;shift=false;symbol=false;sensitive=isSensitive(info);lastFix=null;lastTail="";if(keys!=null)keys.showCandidates(new String[0]);if(keys!=null)keys.update(korean,shift,symbol);}
+ CorrectionEngine engine; HybridEngine hybrid; Bilingual bilingual; EditLearning editLearning; boolean emailField=false; String editOld="",editPrefix=""; long editAt=0; volatile NeuralSpacing neural; final java.util.concurrent.ExecutorService neuralWorker=java.util.concurrent.Executors.newSingleThreadExecutor(); String neuralInput="",neuralOutput=""; int neuralTicket=0; final Runnable neuralTask=()->neuralSuggest(); boolean selected=false; int editorEpoch=0; boolean sensitive=true; final Handler handler=new Handler(Looper.getMainLooper()); List<CorrectionEngine.Candidate> candidates=new ArrayList<>(); CorrectionEngine.Candidate lastFix; String lastTail=""; final Runnable refreshTask=()->refresh();
+ @Override public View onCreateInputView(){engine=new CorrectionEngine(this);hybrid=new HybridEngine(this);bilingual=new Bilingual(this);editLearning=new EditLearning(this);keys=new Keys(this,k->press(k));scheduleRefresh();return keys;}
+ @Override public void onStartInput(EditorInfo info,boolean restarting){super.onStartInput(info,restarting);h.clear();editorEpoch++;neuralTicket++;neuralInput="";neuralOutput="";selected=false;shift=false;symbol=false;sensitive=isSensitive(info);emailField=isEmailField(info);clearEdit();lastFix=null;lastTail="";if(keys!=null)keys.showCandidates(new String[0]);if(keys!=null)keys.update(korean,shift,symbol);}
  @Override public void onStartInputView(EditorInfo info,boolean restarting){super.onStartInputView(info,restarting);if(keys!=null){keys.update(korean,shift,symbol);keys.reload();}scheduleRefresh();}
  @Override public void onFinishInput(){editorEpoch++;handler.removeCallbacks(refreshTask);handler.removeCallbacks(neuralTask);neuralTicket++;neuralInput="";neuralOutput="";flush();candidates.clear();lastFix=null;if(keys!=null)keys.showCandidates(new String[0]);super.onFinishInput();}
  @Override public boolean onEvaluateFullscreenMode(){return false;}
+ boolean isEmailField(EditorInfo info){if(info==null||(info.imeOptions&EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING)!=0)return false;int cls=info.inputType&InputType.TYPE_MASK_CLASS,v=info.inputType&InputType.TYPE_MASK_VARIATION;return cls==InputType.TYPE_CLASS_TEXT&&(v==InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS||v==InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS);}
+ void clearEdit(){editOld="";editPrefix="";editAt=0;}
+ void markEdit(InputConnection c){if(sensitive||selected||!enabled("passive_learning",0)||!enabled("learning",1))return;String t=before(c),w=CorrectionEngine.token(t);if(!EditLearning.word(w))return;long now=android.os.SystemClock.uptimeMillis();if(editOld.isEmpty()||now-editAt>12000){editOld=w;editPrefix=t.substring(0,t.length()-w.length());}editAt=now;}
+ void completeEdit(InputConnection c){if(editOld.isEmpty())return;String t=before(c),w=CorrectionEngine.token(t);if(!sensitive&&!selected&&enabled("passive_learning",0)&&enabled("learning",1)&&editLearning!=null&&android.os.SystemClock.uptimeMillis()-editAt<=12000&&t.equals(editPrefix+w))editLearning.observe(editOld,w,engine);clearEdit();}
  void flush(){InputConnection c=getCurrentInputConnection();if(c!=null)c.finishComposingText();h.clear();}
  @Override public void onUpdateSelection(int a,int b,int ns,int ne,int cs,int ce){super.onUpdateSelection(a,b,ns,ne,cs,ce);selected=ns!=ne;if(!h.show().isEmpty()&&ce>=0&&ne!=ce){flush();}scheduleRefresh();}
  void moveCursor(InputConnection c,int key){c.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,key));c.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,key));}
@@ -30,9 +34,11 @@ public class KaneIME extends InputMethodService {
  void scheduleRefresh(){handler.removeCallbacks(refreshTask);handler.postDelayed(refreshTask,90);handler.removeCallbacks(neuralTask);if(!sensitive&&enabled("neural",1)&&enabled("spacing",1))handler.postDelayed(neuralTask,350);}
  String before(InputConnection c){if(c==null)return "";try{CharSequence s=c.getTextBeforeCursor(180,0);return s==null?"":s.toString();}catch(Exception e){return "";}}
  List<CorrectionEngine.Candidate> current(InputConnection c){
-  if(engine==null||sensitive||selected)return new ArrayList<>();
-  String t=before(c);List<CorrectionEngine.Candidate> base=engine.suggestions(t,enabled("typo",1),enabled("spacing",1),enabled("recommend",1),enabled("general_dictionary",1));
+  if(engine==null||selected||(sensitive&&!emailField))return new ArrayList<>();
+  String t=before(c);if(emailField)return enabled("snippet_suggest",1)?engine.snippetSuggestions(t,true):new ArrayList<>();List<CorrectionEngine.Candidate> base=engine.suggestions(t,enabled("typo",1),enabled("spacing",1),enabled("recommend",1),enabled("general_dictionary",1));
   ArrayList<CorrectionEngine.Candidate> all=new ArrayList<>();
+  for(CorrectionEngine.Candidate a:base)if(a.automatic)engine.add(all,a);
+  if(enabled("snippet_suggest",1))for(CorrectionEngine.Candidate a:engine.snippetSuggestions(t,false))engine.add(all,a);
   for(CorrectionEngine.Candidate a:base)if(!a.kind.equals("word")&&!a.kind.equals("phrase"))engine.add(all,a);
   if(hybrid!=null&&enabled("statistical",1))for(CorrectionEngine.Candidate a:hybrid.suggest(t,enabled("spacing",1),enabled("recommend",1)))engine.add(all,a);
   for(CorrectionEngine.Candidate a:base)engine.add(all,a);
@@ -59,29 +65,30 @@ public class KaneIME extends InputMethodService {
    handler.post(()->review(original,result,epoch,c));
   }catch(Exception e){handler.post(()->{android.widget.Toast.makeText(this,"신경망 오류: 규칙 교정으로 전환",1).show();review(original,hybrid.local(original,spacing,typo,engine),epoch,c);});}});
  }
- @Override public void onDestroy(){handler.removeCallbacks(neuralTask);handler.removeCallbacks(refreshTask);neuralWorker.shutdownNow();super.onDestroy();}
+ @Override public void onDestroy(){handler.removeCallbacks(neuralTask);handler.removeCallbacks(refreshTask);neuralWorker.shutdownNow();if(bilingual!=null)bilingual.close();super.onDestroy();}
  void refresh(){
   if(keys==null||engine==null)return;
   candidates=new ArrayList<>(current(getCurrentInputConnection()));if(!sensitive&&!selected&&enabled("neural",1)&&enabled("spacing",1)&&!neuralInput.isEmpty()&&neuralInput.equals(recent(getCurrentInputConnection()))&&!neuralInput.equals(neuralOutput)&&candidates.size()<3){engine.add(candidates,new CorrectionEngine.Candidate(neuralInput,neuralOutput,"neural_sentence",false));}String[] labels=new String[candidates.size()];for(int i=0;i<labels.length;i++)labels[i]=candidates.get(i).to;keys.showCandidates(labels);
  }
+ boolean validSuffix(String text,CorrectionEngine.Candidate a){return a.kind.equals("snippet")?CorrectionEngine.snippetToken(text).equals(a.from):CorrectionEngine.suffix(text,a.from);}
  boolean replace(InputConnection c,CorrectionEngine.Candidate a,boolean learn){
-  if(c==null||sensitive||selected||a==null||!CorrectionEngine.suffix(before(c),a.from))return false;
-  flush();if(!CorrectionEngine.suffix(before(c),a.from))return false;
+  if(c==null||selected||a==null||(sensitive&&!(emailField&&a.kind.equals("snippet")))||!validSuffix(before(c),a))return false;
+  flush();if(!validSuffix(before(c),a))return false;
   c.beginBatchEdit();boolean ok=false;
   try{if(c.deleteSurroundingText(a.from.length(),0)){ok=c.commitText(a.to,1);if(!ok)c.commitText(a.from,1);}}finally{c.endBatchEdit();}
-  if(ok){lastFix=a;lastTail=a.to;if(learn&&enabled("learning",1))engine.accepted(a);}return ok;
+  if(ok){clearEdit();lastFix=a;lastTail=a.to;if(learn&&!sensitive&&enabled("learning",1)&&!a.kind.equals("translation"))engine.accepted(a);}return ok;
  }
  boolean undoFix(InputConnection c){
   if(lastFix==null||sensitive||!before(c).endsWith(lastTail))return false;CorrectionEngine.Candidate a=lastFix;
   flush();if(!before(c).endsWith(lastTail))return false;
   String ending=lastTail.substring(a.to.length());c.beginBatchEdit();boolean ok=false;try{if(c.deleteSurroundingText(lastTail.length(),0))ok=c.commitText(a.from+ending,1);}finally{c.endBatchEdit();}
-  if(ok&&enabled("learning",1)&&!a.kind.equals("sentence"))engine.rejected(a);lastFix=null;lastTail="";return ok;
+  if(ok&&enabled("learning",1)&&(a.kind.equals("typo")||a.kind.equals("spacing")))engine.rejected(a);lastFix=null;lastTail="";return ok;
  }
  void showSnippets(InputConnection c){
-  if(sensitive||engine==null||keys==null)return;List<CorrectionEngine.Candidate> a=engine.snippets();
+  if((sensitive&&!emailField)||engine==null||keys==null)return;List<CorrectionEngine.Candidate> a=engine.snippets();if(emailField)a.removeIf(x->!x.to.matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+"));
   if(a.isEmpty()){startActivity(new Intent(this,SettingsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));return;}
   String[] labels=new String[a.size()];for(int i=0;i<labels.length;i++)labels[i]=a.get(i).to;
-  android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("개인 단축 문구").setItems(labels,(d,i)->{InputConnection now=getCurrentInputConnection();if(now!=null&&!sensitive){flush();now.commitText(labels[i],1);scheduleRefresh();}}).create();
+  android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("개인 단축 문구").setItems(labels,(d,i)->{InputConnection now=getCurrentInputConnection();if(now!=null&&(!sensitive||emailField)){flush();now.commitText(labels[i],1);scheduleRefresh();}}).create();
   android.view.Window w=dialog.getWindow();if(w!=null){WindowManager.LayoutParams lp=w.getAttributes();lp.token=keys.getWindowToken();lp.type=WindowManager.LayoutParams.TYPE_APPLICATION_ATTACHED_DIALOG;w.setAttributes(lp);}
   try{dialog.show();}catch(Exception e){startActivity(new Intent(this,SettingsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));}
  }
@@ -123,6 +130,21 @@ public class KaneIME extends InputMethodService {
    }).create());
   }).create());
  }
+ void translate(InputConnection c){
+  if(sensitive||bilingual==null||!enabled("translation",1))return;
+  final String original=selected?(c.getSelectedText(0)==null?"":c.getSelectedText(0).toString()):Bilingual.tail(before(c));
+  if(original.trim().isEmpty()||original.length()>60)return;
+  final boolean selection=selected;final int epoch=editorEpoch;
+  neuralWorker.execute(()->{try{List<String> list=bilingual.lookup(original.trim());handler.post(()->{
+   if(epoch!=editorEpoch||c!=getCurrentInputConnection()||sensitive)return;
+   if(list.isEmpty()){android.widget.Toast.makeText(this,"내장 사전에 없는 단어입니다.",0).show();return;}
+   String[] labels=list.toArray(new String[0]);showDialog(new AlertDialog.Builder(this).setTitle(original+" · 한영/영한").setItems(labels,(d,i)->{
+    if(epoch!=editorEpoch||c!=getCurrentInputConnection()||sensitive)return;
+    if(selection){CharSequence current=c.getSelectedText(0);if(current!=null&&original.equals(current.toString())){flush();c.commitText(labels[i],1);clearEdit();scheduleRefresh();}}
+    else if(!selected&&Bilingual.tail(before(c)).equals(original)){replace(c,new CorrectionEngine.Candidate(original,labels[i],"translation",false),false);scheduleRefresh();}
+   }).setNegativeButton("취소",null).create());
+  });}catch(Exception e){handler.post(()->android.widget.Toast.makeText(this,"사전 읽기 실패",0).show());}});
+ }
  void press(String k){
   InputConnection c=getCurrentInputConnection();if(c==null)return;
   if(k.startsWith("CAND")){int i=k.charAt(4)-48;if(i>=0&&i<candidates.size()){CorrectionEngine.Candidate a=candidates.get(i);if(a.kind.equals("neural_sentence"))review(a.from,a.to,editorEpoch,c);else replace(c,a,true);}scheduleRefresh();return;}
@@ -130,19 +152,20 @@ public class KaneIME extends InputMethodService {
   case "⇧":shift=!shift;break;
   case "한/영":flush();korean=!korean;symbol=false;shift=false;break;
   case "!?":flush();symbol=!symbol;shift=false;break;
-  case "PASTE":flush();c.performContextMenuAction(android.R.id.paste);break;
+  case "PASTE":clearEdit();flush();c.performContextMenuAction(android.R.id.paste);break;
   case "SNIP":showSnippets(c);break;
-  case "AI":precise(c);break;
-  case "UNDO":if(!undoFix(c)){flush();c.performContextMenuAction(android.R.id.undo);}break;
-  case "REDO":flush();c.performContextMenuAction(android.R.id.redo);break;
-  case "LEFT":flush();moveCursor(c,KeyEvent.KEYCODE_DPAD_LEFT);break;
-  case "RIGHT":flush();moveCursor(c,KeyEvent.KEYCODE_DPAD_RIGHT);break;
+  case "AI":clearEdit();precise(c);break;
+  case "TRANSLATE":clearEdit();translate(c);break;
+  case "UNDO":clearEdit();if(!undoFix(c)){flush();c.performContextMenuAction(android.R.id.undo);}break;
+  case "REDO":clearEdit();flush();c.performContextMenuAction(android.R.id.redo);break;
+  case "LEFT":clearEdit();flush();moveCursor(c,KeyEvent.KEYCODE_DPAD_LEFT);break;
+  case "RIGHT":clearEdit();flush();moveCursor(c,KeyEvent.KEYCODE_DPAD_RIGHT);break;
   case "HIDE":flush();requestHideSelf(0);break;
   case "⚙":flush();startActivity(new Intent(this,SettingsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));break;
   case "⌨":flush();((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showInputMethodPicker();break;
-  case "⌫":if(h.back())c.setComposingText(h.show(),1);else{CharSequence s=c.getSelectedText(0);if(s!=null&&s.length()>0)c.commitText("",1);else if(!c.deleteSurroundingTextInCodePoints(1,0)){c.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DEL));c.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,KeyEvent.KEYCODE_DEL));}}break;
-  case "↵":flush();if(!sendDefaultEditorAction(true))c.commitText("\n",1);break;
-  case "SPACE":boolean applied=false;if(enabled("auto_confirmed",0)&&!sensitive){for(CorrectionEngine.Candidate a:current(c)){if(a.automatic){applied=replace(c,a,false);break;}}}if(!applied&&!sensitive&&!selected&&enabled("neural",1)&&enabled("spacing",1)&&enabled("neural_auto",0)&&!neuralInput.isEmpty()&&neuralInput.equals(recent(c))&&!neuralInput.equals(neuralOutput)){
+  case "⌫":markEdit(c);if(h.back())c.setComposingText(h.show(),1);else{CharSequence s=c.getSelectedText(0);if(s!=null&&s.length()>0)c.commitText("",1);else if(!c.deleteSurroundingTextInCodePoints(1,0)){c.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DEL));c.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,KeyEvent.KEYCODE_DEL));}}break;
+  case "↵":completeEdit(c);flush();if(!sendDefaultEditorAction(true))c.commitText("\n",1);break;
+  case "SPACE":completeEdit(c);boolean applied=false;if(enabled("auto_confirmed",0)&&!sensitive){for(CorrectionEngine.Candidate a:current(c)){if(a.automatic){applied=replace(c,a,false);break;}}}if(!applied&&!sensitive&&!selected&&enabled("neural",1)&&enabled("spacing",1)&&enabled("neural_auto",0)&&!neuralInput.isEmpty()&&neuralInput.equals(recent(c))&&!neuralInput.equals(neuralOutput)){
    String token=CorrectionEngine.token(neuralInput);int prefix=neuralInput.length()-token.length();String start=neuralInput.substring(0,prefix);
    if(token.length()>=4&&neuralOutput.startsWith(start)){String corrected=neuralOutput.substring(prefix);if(!corrected.equals(token)&&corrected.replace(" ","").equals(token))applied=replace(c,new CorrectionEngine.Candidate(token,corrected,"neural_sentence",false),false);}
   }flush();if(!sensitive&&!selected&&hybrid!=null&&enabled("learning",1)&&enabled("statistical_learning",1))hybrid.observe(before(c));c.commitText(" ",1);if(applied)lastTail+=" ";break;

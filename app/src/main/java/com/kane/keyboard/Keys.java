@@ -42,7 +42,7 @@ final class Keys extends View {
   list.clear();if(w==0||h==0)return;
   String[][] rows=rows();float margin=dp(5),gap=dp(4),toolbar=dp(30),candidateHeight=candidateBar?dp(30):0,height=(h-toolbar-candidateHeight-margin*2-gap*4)/5f;
   if(height<=0)return;
-  String[] tools={"⚙","PASTE","SNIP","AI","UNDO","REDO","LEFT","RIGHT","⌨","HIDE"};
+  String[] tools={"⚙","PASTE","SNIP","AI","TRANSLATE","UNDO","REDO","LEFT","RIGHT","⌨","HIDE"};
   float tw=(w-2*margin)/tools.length;
   for(int i=0;i<tools.length;i++)list.add(new Key(tools[i],new RectF(margin+i*tw,dp(1),margin+(i+1)*tw,toolbar-dp(2)),true));
   if(candidateBar){float cw=(w-2*margin)/3;for(int i=0;i<3;i++)list.add(new Key("CAND"+i,new RectF(margin+i*cw,toolbar,margin+(i+1)*cw,toolbar+candidateHeight-dp(1)),true));}
@@ -59,7 +59,7 @@ final class Keys extends View {
  }
  String display(Key k){
   if(k.s.startsWith("CAND")){int i=k.s.charAt(4)-48;return i<candidates.length?candidates[i]:"";}
-  switch(k.s){case "AI":return "AI";case "SNIP":return "✦";case "MORE":return extraSymbols?"1/2":"2/2";case "!?":return sym?"가나다":"!?";case "TOP":return topSymbols?"123":"#+=";case "PASTE":return "붙여넣기";case "UNDO":return "↶";case "REDO":return "↷";case "LEFT":return "←";case "RIGHT":return "→";case "HIDE":return "⌄";case "SPACE":return ko?"한국어":"English";default:return k.s;}
+  switch(k.s){case "TRANSLATE":return "한↔EN";case "AI":return "AI";case "SNIP":return "✦";case "MORE":return extraSymbols?"1/2":"2/2";case "!?":return sym?"가나다":"!?";case "TOP":return topSymbols?"123":"#+=";case "PASTE":return "붙여넣기";case "UNDO":return "↶";case "REDO":return "↷";case "LEFT":return "←";case "RIGHT":return "→";case "HIDE":return "⌄";case "SPACE":return ko?"한국어":"English";default:return k.s;}
  }
  void pasteIcon(Canvas c,Key k){
   float x=k.b.centerX(),y=k.b.centerY();p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(1.6f));c.drawRoundRect(x-dp(6),y-dp(7),x+dp(6),y+dp(8),dp(1.5f),dp(1.5f),p);c.drawRoundRect(x-dp(3),y-dp(9),x+dp(3),y-dp(5),dp(1),dp(1),p);p.setStyle(Paint.Style.FILL);
@@ -87,7 +87,7 @@ final class Keys extends View {
    }
    p.setColor(mode>0?0xfff3f7ff:light?0xff1b353a:0xffecf1f1);p.setTypeface(Typeface.create("sans-serif-medium",0));p.setTextAlign(Paint.Align.CENTER);
    if(k.tool&&k.s.equals("PASTE")){pasteIcon(c,k);continue;}
-   String label=display(k);p.setTextSize(dp(k.s.startsWith("CAND")?13:k.tool?19:label.length()>2?13:22));if(k.s.startsWith("CAND")){while(label.length()>1&&p.measureText(label)>k.b.width()-dp(12))label=label.substring(0,label.length()-1);if(!label.equals(display(k)))label+="…";}Paint.FontMetrics fm=p.getFontMetrics();c.drawText(label,k.b.centerX(),k.b.centerY()-(fm.ascent+fm.descent)/2,p);
+   String label=display(k);p.setTextSize(dp(k.s.startsWith("CAND")?13:k.s.equals("TRANSLATE")?12:k.tool?19:label.length()>2?13:22));if(k.s.startsWith("CAND")){while(label.length()>1&&p.measureText(label)>k.b.width()-dp(12))label=label.substring(0,label.length()-1);if(!label.equals(display(k)))label+="…";}Paint.FontMetrics fm=p.getFontMetrics();c.drawText(label,k.b.centerX(),k.b.centerY()-(fm.ascent+fm.descent)/2,p);
    String sec=setting("secondary_labels",1)==1?secondary(k.s):null;
    if(sec!=null){p.setTextSize(dp(10));p.setTextAlign(Paint.Align.RIGHT);p.setColor(mode>0?0xff9eaec7:light?0xff708080:0xffa1aab0);c.drawText(sec,k.b.right-dp(4),k.b.top+dp(11),p);}
   }

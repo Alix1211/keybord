@@ -71,6 +71,15 @@ final class CorrectionEngine {
   }
   return out.subList(0,Math.min(3,out.size()));
  }
+ static boolean snippetChar(char c){return Character.isLetterOrDigit(c)||"@._+-".indexOf(c)>=0;}
+ static String snippetToken(String text){int i=text.length();while(i>0&&snippetChar(text.charAt(i-1)))i--;return text.substring(i);}
+ List<Candidate> snippetSuggestions(String text,boolean emailOnly){
+  ArrayList<Candidate> out=new ArrayList<>();String prefix=snippetToken(text);if(prefix.length()<2)return out;
+  JSONArray a=array(data(),"snippets");for(int i=0;i<a.length();i++){String s=a.optString(i);boolean email=s.matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+");if(emailOnly&&!email)continue;
+   if(s.length()>prefix.length()&&s.regionMatches(true,0,prefix,0,prefix.length()))add(out,new Candidate(prefix,s,"snippet",false));
+   if(out.size()>=3)break;
+  }return out;
+ }
  List<Candidate> snippets(){ArrayList<Candidate> out=new ArrayList<>();JSONArray a=array(data(),"snippets");for(int i=0;i<a.length();i++)out.add(new Candidate("",a.optString(i),"snippet",false));return out;}
  JSONObject backup()throws JSONException{JSONObject b=new JSONObject(),settings=new JSONObject();b.put("schema","kane.keyboard.backup.v1");b.put("dictionary",data());for(Map.Entry<String,?> e:p.getAll().entrySet()){Object v=e.getValue();if(!e.getKey().equals("private_dictionary")&&(v instanceof Integer||v instanceof Boolean||v instanceof String))settings.put(e.getKey(),v);}b.put("settings",settings);return b;}
  void restoreSettings(JSONObject b){JSONObject a=b.optJSONObject("settings");if(a==null)return;SharedPreferences.Editor e=p.edit();Iterator<String> it=a.keys();while(it.hasNext()){String k=it.next();if(k.equals("private_dictionary"))continue;Object v=a.opt(k);if(v instanceof Boolean)e.putBoolean(k,(Boolean)v);else if(v instanceof Integer)e.putInt(k,(Integer)v);else if(v instanceof String)e.putString(k,(String)v);}e.apply();}
