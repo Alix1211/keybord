@@ -58,4 +58,5 @@ jobs:
       - name: Publish installable APK
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "r05-build-${{ github.run_number }}" KANE_KEYBOARD_R05.apk --title "KANE Keyboard R05 build ${{ github.run_number }}" --notes "Signing mode: $SIGNING_MODE. Temporary debug builds require reinstall; permanent builds use the private repository secret."
+        run: |
+          gh release create "r05-build-${{ github.run_number }}" KANE_KEYBOARD_R05.apk --title "KANE Keyboard R05 build ${{ github.run_number }}" --notes "Signing mode: $SIGNING_MODE. Temporary debug builds require reinstall; permanent builds use the private repository secret."
