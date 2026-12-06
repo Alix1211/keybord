@@ -7,7 +7,7 @@ public class SettingsActivity extends Activity{
  int dp(int n){return (int)(n*getResources().getDisplayMetrics().density);}
  @Override public void onCreate(Bundle b){super.onCreate(b);p=getSharedPreferences("kane",0);engine=new CorrectionEngine(this);android.content.res.Configuration c=getResources().getConfiguration();profile=(c.smallestScreenWidthDp>=600?"tablet":"phone")+(c.orientation==2?"_land_":"_port_");render();}
  void render(){ScrollView scroll=new ScrollView(this);root=new LinearLayout(this);root.setOrientation(1);root.setPadding(dp(18),dp(16),dp(18),dp(24));root.setBackgroundColor(0xfff2f5f4);scroll.addView(root);setContentView(scroll);
- label("KANE KEYBOARD",26);label("R05 · 양손 엄지 입력 최적화",15);label("1. 키보드 활성화  2. 기본 키보드 선택",15);
+ label("KANE KEYBOARD",26);label("R06 · 하이브리드 교정",15);label("1. 키보드 활성화  2. 기본 키보드 선택",15);
  button("키보드 활성화",()->startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)));
  button("기본 키보드 선택",()->((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showInputMethodPicker());
  Switch theme=new Switch(this);theme.setText("밝은 키보드");theme.setChecked(p.getBoolean("light",false));theme.setOnCheckedChangeListener((v,on)->{p.edit().putBoolean("light",on).apply();preview.reload();});root.addView(theme);
@@ -20,6 +20,12 @@ public class SettingsActivity extends Activity{
  toggle("단어 및 문장 추천","recommend",1);
  toggle("기본 단어 사전 및 띄어쓰기 규칙","general_dictionary",1);
  toggle("교정 선택 학습","learning",1);
+ toggle("온디바이스 통계 추천·띄어쓰기","statistical",1);
+ toggle("사용 단어 및 앞뒤 조합 학습","statistical_learning",1);
+ label("학습 단어: "+new HybridEngine(this).count()+"개",14);
+ button("통계 학습 초기화",()->new AlertDialog.Builder(this).setTitle("통계 학습 초기화").setMessage("개인 교정 사전은 유지합니다.").setPositiveButton("초기화",(d,w)->{p.edit().remove("hybrid_stats").apply();render();}).setNegativeButton("취소",null).show());
+ toggle("외부 AI 정밀 교정 (명시적 전송만)","cloud",0);
+ button("외부 AI HTTPS 서버 설정",()->{EditText e=new EditText(this);e.setSingleLine(true);e.setText(p.getString("cloud_endpoint",""));e.setHint("https://서버/ correct".replace(" ",""));new AlertDialog.Builder(this).setTitle("외부 AI 서버").setMessage("사용자가 운영하는 HTTPS 교정 서버 주소를 입력하세요. API 키는 서버에만 저장합니다.").setView(e).setPositiveButton("저장",(d,w)->{String s=e.getText().toString().trim();if(s.isEmpty()||s.startsWith("https://"))p.edit().putString("cloud_endpoint",s).apply();else Toast.makeText(this,"HTTPS 주소만 지원합니다.",0).show();}).setNegativeButton("취소",null).show();});
  toggle("두 번 이상 확인한 오타 자동 교정 (스페이스 입력 시)","auto_confirmed",0);
  label("개인 사전: "+CorrectionEngine.array(engine.data(),"corrections").length()+"개 · 단축 문구: "+CorrectionEngine.array(engine.data(),"snippets").length()+"개",15);
  button("개인 사전 JSON 가져오기",()->openJson());
@@ -28,7 +34,7 @@ public class SettingsActivity extends Activity{
  button("개인 교정 규칙 삭제",()->removeEntry("corrections","교정 규칙 삭제"));
  button("개인 단축 문구 추가",()->editSnippet());
  button("개인 단축 문구 삭제",()->removeEntry("snippets","단축 문구 삭제"));
- button("학습·개인 사전 초기화",()->new AlertDialog.Builder(this).setTitle("개인 사전 초기화").setMessage("개인 교정 규칙, 추천 단어와 단축 문구를 삭제합니다. 키보드 설정은 유지됩니다.").setPositiveButton("삭제",(d,w)->{engine.save(new JSONObject());render();}).setNegativeButton("취소",null).show());
+ button("학습·개인 사전 초기화",()->new AlertDialog.Builder(this).setTitle("개인 사전 초기화").setMessage("개인 교정 규칙, 추천 단어와 단축 문구를 삭제합니다. 키보드 설정은 유지됩니다.").setPositiveButton("삭제",(d,w)->{engine.save(new JSONObject());p.edit().remove("hybrid_stats").apply();render();}).setNegativeButton("취소",null).show());
  label("RGB 조명",20);
  choice("조명 효과","rgb_mode",new String[]{"끄기","RGB 웨이브","터치 리플","타건 잔광","숨쉬기","단색 네온"},0);
  slider("조명 밝기 (%)","rgb_brightness",0,100,65);
@@ -55,7 +61,7 @@ public class SettingsActivity extends Activity{
  button("측정 중지",()->{preview.calibrationTarget=null;preview.calibration=null;preview.invalidate();calibrationLabel.setText("측정 중지");});
  for(String s:Keys.TARGETS){String name=s.equals("SPACE")?"스페이스바":s;slider(name+" 키 너비 (%)","w_"+s,75,150,100);slider(name+" 터치 가중치 (%)","hit_"+s,80,125,100);slider(name+" 터치 중심 좌우 (%)","dx_"+s,-30,30,0);slider(name+" 터치 중심 상하 (%)","dy_"+s,-30,30,0);}
  button("현재 화면 설정 초기화",()->{android.content.SharedPreferences.Editor e=p.edit();for(String k:p.getAll().keySet())if(k.startsWith(profile))e.remove(k);e.apply();render();});
- label("입력 테스트",20);EditText edit=new EditText(this);edit.setHint("여기에 입력해 보세요");edit.setMinLines(2);root.addView(edit);label("R05: 개인 사전, 규칙 기반 띄어쓰기, 추천 및 명시적 교정 선택 학습. 인터넷 연결 없이 작동합니다. 통계·AI 모델은 아직 미탑재입니다.",14);
+ label("입력 테스트",20);EditText edit=new EditText(this);edit.setHint("여기에 입력해 보세요");edit.setMinLines(2);root.addView(edit);label("R06: 사전 + 기기 내 통계 학습 + 사용자 지정 외부 AI 서버. AI 버튼으로 정밀 교정 미리보기. 신경망 모델은 미탑재. 외부 전송은 별도 확인 후에만 실행합니다.",14);
  }
  void openJson(){Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,501);}
  void exportJson(){Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.setType("application/json");i.addCategory(Intent.CATEGORY_OPENABLE);i.putExtra(Intent.EXTRA_TITLE,"KANE_KEYBOARD_BACKUP.json");startActivityForResult(i,502);}
