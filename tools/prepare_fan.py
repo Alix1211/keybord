@@ -23,7 +23,7 @@ for i,k in enumerate(raw,1):
                 pos=iy*W+start
                 assert not any(hits[pos:pos+end-start]), ('overlap',k['id'],iy)
                 hits[pos:pos+end-start]=bytes([i])*(end-start)
-assert len(raw)==46 and set(hits)==set(range(47))
+assert len(raw)==47 and set(hits)==set(range(48))
 (root/'fan_r132_hit.bin').write_bytes(hits)
 (root/'fan_r132_shapes.json').write_text(json.dumps(shapes,separators=(',',':')),encoding='utf-8')
 # Merge small internal key gaps for the window's touch envelope. Actual key hits use the exact raster above.
@@ -61,4 +61,4 @@ def render(light):
     return b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',W,H,8,6,0,0,0))+chunk(b'IDAT',zlib.compress(buf,9))+chunk(b'IEND',b'')
 for theme in ('dark','light'):
     (root/f'fan_r132_{theme}.png').write_bytes(render(theme=='light'))
-print('Fan assets: 46 validated shapes, 2x pixel hit map and two transparent cap atlases.')
+print('Fan assets: 47 validated shapes, 2x pixel hit map and two transparent cap atlases.')

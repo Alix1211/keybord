@@ -19,9 +19,9 @@ public class KaneIME extends InputMethodService {
  CorrectionEngine engine; HybridEngine hybrid; Bilingual bilingual; EditLearning editLearning; boolean emailField=false; String editOld="",editPrefix=""; long editAt=0; volatile NeuralSpacing neural; final java.util.concurrent.ExecutorService neuralWorker=java.util.concurrent.Executors.newSingleThreadExecutor(); String neuralInput="",neuralOutput=""; int neuralTicket=0; final Runnable neuralTask=()->neuralSuggest(); boolean selected=false; int editorEpoch=0; boolean sensitive=true; final Handler handler=new Handler(Looper.getMainLooper()); List<CorrectionEngine.Candidate> candidates=new ArrayList<>(); CorrectionEngine.Candidate lastFix; String lastTail=""; final Runnable refreshTask=()->refresh();
  final android.content.SharedPreferences.OnSharedPreferenceChangeListener liveSettings=(p,key)->{if(keys==null||key==null)return;String prefix=keys.profile();if(key.equals("light")||key.startsWith(prefix)){keys.reload();keys.update(korean,shift,symbol);scheduleRefresh();}};
  @Override public View onCreateInputView(){engine=new CorrectionEngine(this);hybrid=new HybridEngine(this);bilingual=new Bilingual(this);editLearning=new EditLearning(this);keys=new Keys(this,k->press(k),true);android.view.Window imeWindow=getWindow().getWindow();if(imeWindow!=null){imeWindow.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));imeWindow.setFormat(android.graphics.PixelFormat.TRANSLUCENT);}keys.pref.unregisterOnSharedPreferenceChangeListener(liveSettings);keys.pref.registerOnSharedPreferenceChangeListener(liveSettings);scheduleRefresh();return keys;}
- @Override public void onStartInput(EditorInfo info,boolean restarting){super.onStartInput(info,restarting);h.clear();editorEpoch++;neuralTicket++;neuralInput="";neuralOutput="";selected=false;shift=false;symbol=false;sensitive=isSensitive(info);emailField=isEmailField(info);clearEdit();lastFix=null;lastTail="";if(keys!=null)keys.showCandidates(new String[0]);if(keys!=null)keys.update(korean,shift,symbol);}
+ @Override public void onStartInput(EditorInfo info,boolean restarting){cancelVoice();super.onStartInput(info,restarting);h.clear();editorEpoch++;neuralTicket++;neuralInput="";neuralOutput="";selected=false;shift=false;symbol=false;sensitive=isSensitive(info);emailField=isEmailField(info);clearEdit();lastFix=null;lastTail="";if(keys!=null)keys.showCandidates(new String[0]);if(keys!=null)keys.update(korean,shift,symbol);}
  @Override public void onStartInputView(EditorInfo info,boolean restarting){super.onStartInputView(info,restarting);if(keys!=null){keys.update(korean,shift,symbol);keys.reload();}scheduleRefresh();}
- @Override public void onFinishInput(){editorEpoch++;handler.removeCallbacks(refreshTask);handler.removeCallbacks(neuralTask);neuralTicket++;neuralInput="";neuralOutput="";flush();candidates.clear();lastFix=null;if(keys!=null)keys.showCandidates(new String[0]);super.onFinishInput();}
+ @Override public void onFinishInput(){cancelVoice();editorEpoch++;handler.removeCallbacks(refreshTask);handler.removeCallbacks(neuralTask);neuralTicket++;neuralInput="";neuralOutput="";flush();candidates.clear();lastFix=null;if(keys!=null)keys.showCandidates(new String[0]);super.onFinishInput();}
  @Override public void onComputeInsets(InputMethodService.Insets insets){super.onComputeInsets(insets);if(keys!=null&&keys.thumb){android.graphics.Region r=keys.fanTouchable();int[] xy=new int[2];keys.getLocationInWindow(xy);r.translate(xy[0],xy[1]);insets.touchableInsets=InputMethodService.Insets.TOUCHABLE_INSETS_REGION;insets.touchableRegion.set(r);}}
  @Override public boolean onEvaluateFullscreenMode(){return false;}
  boolean isEmailField(EditorInfo info){if(info==null||(info.imeOptions&EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING)!=0)return false;int cls=info.inputType&InputType.TYPE_MASK_CLASS,v=info.inputType&InputType.TYPE_MASK_VARIATION;return cls==InputType.TYPE_CLASS_TEXT&&(v==InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS||v==InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS);}
@@ -67,7 +67,8 @@ public class KaneIME extends InputMethodService {
    handler.post(()->review(original,result,epoch,c));
   }catch(Exception e){handler.post(()->{android.widget.Toast.makeText(this,"신경망 오류: 규칙 교정으로 전환",1).show();review(original,hybrid.local(original,spacing,typo,engine),epoch,c);});}});
  }
- @Override public void onDestroy(){if(keys!=null)keys.pref.unregisterOnSharedPreferenceChangeListener(liveSettings);handler.removeCallbacks(neuralTask);handler.removeCallbacks(refreshTask);neuralWorker.shutdownNow();if(bilingual!=null)bilingual.close();super.onDestroy();}
+ @Override public void onFinishInputView(boolean finishingInput){cancelVoice();super.onFinishInputView(finishingInput);}
+ @Override public void onDestroy(){cancelVoice();if(keys!=null)keys.pref.unregisterOnSharedPreferenceChangeListener(liveSettings);handler.removeCallbacks(neuralTask);handler.removeCallbacks(refreshTask);neuralWorker.shutdownNow();if(bilingual!=null)bilingual.close();super.onDestroy();}
  void refresh(){
   if(keys==null||engine==null)return;
   candidates=new ArrayList<>(current(getCurrentInputConnection()));if(!sensitive&&!selected&&enabled("neural",1)&&enabled("spacing",1)&&!neuralInput.isEmpty()&&neuralInput.equals(recent(getCurrentInputConnection()))&&!neuralInput.equals(neuralOutput)&&candidates.size()<3){engine.add(candidates,new CorrectionEngine.Candidate(neuralInput,neuralOutput,"neural_sentence",false));}String[] labels=new String[candidates.size()];for(int i=0;i<labels.length;i++)labels[i]=candidates.get(i).to;keys.showCandidates(labels);
@@ -153,7 +154,57 @@ public class KaneIME extends InputMethodService {
    }
   });}catch(Exception e){handler.post(()->android.widget.Toast.makeText(this,"사전 읽기 실패",0).show());}});
  }
+ android.speech.SpeechRecognizer voice;
+ boolean voiceStopping;
+ final Runnable voiceTimeout=()->{cancelVoice();voiceMessage("음성 입력 시간이 초과되었습니다.");};
+ void voiceMessage(String message){android.widget.Toast.makeText(this,message,android.widget.Toast.LENGTH_SHORT).show();}
+ void cancelVoice(){
+  handler.removeCallbacks(voiceTimeout);
+  android.speech.SpeechRecognizer old=voice;voice=null;voiceStopping=false;
+  if(old!=null){try{old.cancel();}catch(Exception ignored){}try{old.destroy();}catch(Exception ignored){}}
+  if(keys!=null)keys.setVoiceListening(false);
+ }
+ void toggleVoice(){
+  if(voice!=null){if(voiceStopping){cancelVoice();return;}voiceStopping=true;try{voice.stopListening();}catch(Exception e){cancelVoice();}return;}
+  if(sensitive||getCurrentInputConnection()==null){voiceMessage("이 입력창에서는 음성 입력을 사용할 수 없습니다.");return;}
+  if(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
+   try{startActivity(new Intent(this,VoicePermissionActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));}catch(Exception e){voiceMessage("설정에서 마이크 권한을 허용해 주세요.");}return;
+  }
+  try{
+   boolean local=android.os.Build.VERSION.SDK_INT>=31&&android.speech.SpeechRecognizer.isOnDeviceRecognitionAvailable(this);
+   if(!local&&!android.speech.SpeechRecognizer.isRecognitionAvailable(this)){voiceMessage("기기에 음성 인식 서비스가 없습니다.");return;}
+   flush();clearEdit();final int epoch=editorEpoch;
+   final android.speech.SpeechRecognizer session=local?android.speech.SpeechRecognizer.createOnDeviceSpeechRecognizer(this):android.speech.SpeechRecognizer.createSpeechRecognizer(this);
+   voice=session;voiceStopping=false;
+   session.setRecognitionListener(new android.speech.RecognitionListener(){
+    public void onReadyForSpeech(android.os.Bundle b){}
+    public void onBeginningOfSpeech(){}
+    public void onRmsChanged(float db){}
+    public void onBufferReceived(byte[] b){}
+    public void onEndOfSpeech(){}
+    public void onError(int code){if(voice!=session)return;cancelVoice();voiceMessage(code==android.speech.SpeechRecognizer.ERROR_NO_MATCH||code==android.speech.SpeechRecognizer.ERROR_SPEECH_TIMEOUT?"음성이 인식되지 않았습니다.":"음성 인식 서비스를 확인해 주세요.");}
+    public void onResults(android.os.Bundle b){
+     if(voice!=session)return;
+     java.util.ArrayList<String> results=b.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION);
+     boolean valid=epoch==editorEpoch&&!sensitive&&isInputViewShown();
+     cancelVoice();InputConnection c=getCurrentInputConnection();
+     if(valid&&c!=null&&results!=null&&!results.isEmpty()&&!results.get(0).isEmpty()){flush();c.commitText(results.get(0),1);scheduleRefresh();}
+    }
+    public void onPartialResults(android.os.Bundle b){}
+    public void onEvent(int t,android.os.Bundle b){}
+   });
+   Intent request=new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+   request.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+   request.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE,korean?"ko-KR":"en-US");
+   request.putExtra(android.speech.RecognizerIntent.EXTRA_PREFER_OFFLINE,true);
+   request.putExtra(android.speech.RecognizerIntent.EXTRA_MAX_RESULTS,1);
+   request.putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS,false);
+   session.startListening(request);if(keys!=null)keys.setVoiceListening(true);handler.postDelayed(voiceTimeout,25000);
+  }catch(Exception e){cancelVoice();voiceMessage("음성 입력을 시작하지 못했습니다.");}
+ }
  void press(String k){
+  if(k.equals("VOICE")){toggleVoice();return;}
+  if(voice!=null)cancelVoice();
   InputConnection c=getCurrentInputConnection();if(c==null)return;
   if(k.startsWith("CAND")){int i=k.charAt(4)-48;if(i>=0&&i<candidates.size()){CorrectionEngine.Candidate a=candidates.get(i);if(a.kind.equals("neural_sentence"))review(a.from,a.to,editorEpoch,c);else replace(c,a,true);}scheduleRefresh();return;}
   switch(k){

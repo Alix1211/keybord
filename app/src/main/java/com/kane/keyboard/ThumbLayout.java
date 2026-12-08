@@ -22,7 +22,7 @@ final class ThumbLayout {
  ThumbLayout(Context c){
   try{
    JSONArray data=new JSONArray(new String(load(c,"fan_r132_shapes.json"),"UTF-8"));for(int i=0;i<data.length();i++)shapes.add(new Shape(data.getJSONObject(i)));
-   hits=load(c,"fan_r132_hit.bin");if(hits.length!=W*H||shapes.size()!=46)throw new IOException("R13 geometry size");
+   hits=load(c,"fan_r132_hit.bin");if(hits.length!=W*H||shapes.size()!=47)throw new IOException("R13 geometry size");
    dark=bitmap(c,"fan_r132_dark.png");light=bitmap(c,"fan_r132_light.png");
    JSONArray bands=new JSONArray(new String(load(c,"fan_r132_outline.json"),"UTF-8"));for(int i=0;i<bands.length();i++){JSONArray a=bands.getJSONArray(i);outline.addRect((float)a.getDouble(0),(float)a.getDouble(1),(float)a.getDouble(2),(float)a.getDouble(3),Path.Direction.CW);}
   }catch(Exception e){throw new IllegalStateException("Cannot load R13 fan assets",e);}
