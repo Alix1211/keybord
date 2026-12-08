@@ -42,7 +42,7 @@ final class Keys extends View {
  float weight(String s){float base=s.equals("SPACE")?4.9f:(s.equals("한/영")||s.equals("⌫")||s.equals("⇧")||s.equals("↵")?1.25f:s.equals("TOP")?1.1f:1f);return base*(adjustable(s)?setting("w_"+s,100)/100f:1f);}
  void layoutKeys(int w,int h){
   list.clear();if(w==0||h==0)return;
-  if(thumb){int expected=Math.round(fanHeight(w))+(int)(candidateBar?dp(30):0);if(h!=expected){requestLayout();return;}layoutFan(w,h);return;}
+  if(thumb){layoutFan(w,h);return;}
   String[][] rows=rows();float margin=dp(5),gap=dp(4),toolbar=dp(30),candidateHeight=candidateBar?dp(30):0,height=(h-toolbar-candidateHeight-margin*2-gap*4)/5f;
   if(height<=0)return;
   String[] tools={"⚙","PASTE","SNIP","AI","TRANSLATE","UNDO","REDO","LEFT","RIGHT",allowThumb?"ONE_HAND":"⌨","HIDE"};
@@ -100,7 +100,7 @@ final class Keys extends View {
   if(id<0)return null;for(Key key:list)if(key.shapeIndex==id)return key;return null;
  }
  Region fanTouchable(){
-  Region r=new Region(cachedFanRegion);
+  Region r=list.isEmpty()?new Region():new Region(cachedFanRegion);
   for(Key key:list)if(key.path==null&&candidateVisible(key))r.op((int)key.b.left,(int)key.b.top,(int)Math.ceil(key.b.right),(int)Math.ceil(key.b.bottom),Region.Op.UNION);
   return r;
  }
@@ -204,7 +204,8 @@ final class Keys extends View {
   int ms=Math.max(5,Math.min(150,setting("vib_ms",65))),strength=Math.max(1,Math.min(255,setting("vib_amp",255)));
   try{if(Build.VERSION.SDK_INT>=26)v.vibrate(VibrationEffect.createOneShot(ms,v.hasAmplitudeControl()?strength:VibrationEffect.DEFAULT_AMPLITUDE));else v.vibrate(ms);}catch(SecurityException ignored){}
  }
- void showCandidates(String[] values){if(Arrays.equals(candidates,values))return;candidates=values;invalidate();}
+ int visibleCandidateMask(String[] a){int mask=0;for(int i=0;i<Math.min(3,a.length);i++)if(!a[i].isEmpty())mask|=1<<i;return mask;}
+ void showCandidates(String[] values){if(Arrays.equals(candidates,values))return;boolean changed=visibleCandidateMask(candidates)!=visibleCandidateMask(values);candidates=values;if(thumb&&candidateBar&&changed)requestLayout();invalidate();}
  void calibrationSample(float x,float y){
   if(calibration==null||calibrationTarget==null)return;
   for(Key k:list)if(k.s.equals(calibrationTarget)){calibration.sample(100*(x-k.b.centerX())/k.b.width(),100*(y-k.b.centerY())/k.b.height());return;}
