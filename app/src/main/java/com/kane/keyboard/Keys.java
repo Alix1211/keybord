@@ -61,7 +61,7 @@ final class Keys extends View {
    y+=height+gap;
   }
  }
- // R13: exact R12M paths, uniformly scaled and anchored to the right.
+ // R13.3: clean concentric fan paths, uniformly scaled and anchored to the right.
  float fanHeight(int w){
   float scale=Math.min(1f,setting("height",getResources().getConfiguration().orientation==2?250:280)/(getResources().getConfiguration().orientation==2?250f:280f));
   return Math.min(w*321f/375f*scale,dp(getResources().getConfiguration().screenHeightDp*.64f)-(candidateBar?dp(30):0));

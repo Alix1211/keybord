@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build deterministic 2x transparent caps and hit raster from unchanged R13 polygons."""
+"""Build deterministic 2x transparent caps and hit raster from R13.3 concentric fan polygons."""
 import json, math, re, struct, zlib
 from pathlib import Path
 root=Path('app/src/main/assets')
@@ -61,4 +61,4 @@ def render(light):
     return b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',W,H,8,6,0,0,0))+chunk(b'IDAT',zlib.compress(buf,9))+chunk(b'IEND',b'')
 for theme in ('dark','light'):
     (root/f'fan_r132_{theme}.png').write_bytes(render(theme=='light'))
-print('Fan assets: 46 original shapes, 2x pixel hit map and two transparent cap atlases.')
+print('Fan assets: 46 validated shapes, 2x pixel hit map and two transparent cap atlases.')
