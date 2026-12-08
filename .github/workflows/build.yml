@@ -65,13 +65,13 @@ jobs:
       - name: Verify APK certificate
         run: |
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs app/build/outputs/apk/debug/app-debug.apk
-      - run: cp app/build/outputs/apk/debug/app-debug.apk KANE_KEYBOARD_R11_T1.apk
+      - run: cp app/build/outputs/apk/debug/app-debug.apk KANE_KEYBOARD_R13.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: KANE_KEYBOARD_R11_T1
-          path: KANE_KEYBOARD_R11_T1.apk
+          name: KANE_KEYBOARD_R13
+          path: KANE_KEYBOARD_R13.apk
       - name: Publish installable APK
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "r11-t1-build-${{ github.run_number }}" KANE_KEYBOARD_R11_T1.apk --title "KANE Keyboard R11-T1 build ${{ github.run_number }}" --notes "Signing mode: $SIGNING_MODE. Permanent signing via repository secret."
+          gh release create "r13-build-${{ github.run_number }}" KANE_KEYBOARD_R13.apk --title "KANE Keyboard R13 build ${{ github.run_number }}" --notes "Signing mode: $SIGNING_MODE. Permanent signing via repository secret."

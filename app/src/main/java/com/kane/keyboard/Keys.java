@@ -13,13 +13,13 @@ import java.util.*;
 
 final class Keys extends View {
  interface Tap{void on(String s);}
- final Tap tap; final Paint p=new Paint(3); final SharedPreferences pref; final boolean allowThumb; boolean thumb=false;
+ final Tap tap; final Paint p=new Paint(3); final Paint fanPaint=new Paint(Paint.ANTI_ALIAS_FLAG); ThumbLayout fan; final SharedPreferences pref; final boolean allowThumb; boolean thumb=false;
  final ArrayList<Key> list=new ArrayList<>(); boolean ko=true,shift=false,sym=false,topSymbols=false; boolean light,extraSymbols=false; String[] candidates=new String[0]; boolean candidateBar=true; final RgbLights rgb=new RgbLights();
  final SparseArray<Runnable> longPresses=new SparseArray<>();final SparseArray<String> pending=new SparseArray<>();
  final SparseArray<String> active=new SparseArray<>(); int deleteId=-1; long lastTime=0; String lastKey="";
  String calibrationTarget=null; interface Calibration {void sample(float x,float y);} Calibration calibration;
  final Runnable repeater=new Runnable(){public void run(){if(deleteId>=0&&"⌫".equals(active.get(deleteId))){emit("⌫",true);postDelayed(this,75);}}};
- static class Key {String s;RectF b;boolean tool;Key(String s,RectF b){this(s,b,false);}Key(String s,RectF b,boolean tool){this.s=s;this.b=b;this.tool=tool;}}
+ static class Key {String s;RectF b;boolean tool;Path path;Region region;float labelX,labelY,fontSize;boolean fanFunction;Key(String s,RectF b){this(s,b,false);}Key(String s,RectF b,boolean tool){this.s=s;this.b=b;this.tool=tool;}}
  Keys(Context c,Tap t){this(c,t,false);}
  Keys(Context c,Tap t,boolean allowThumb){super(c);tap=t;this.allowThumb=allowThumb;pref=c.getSharedPreferences("kane",0);setFocusable(true);reload();}
  String profile(){android.content.res.Configuration c=getResources().getConfiguration();return (c.smallestScreenWidthDp>=600?"tablet":"phone")+(c.orientation==2?"_land_":"_port_");}
@@ -27,7 +27,7 @@ final class Keys extends View {
  float dp(float n){return n*getResources().getDisplayMetrics().density;}
  void reload(){thumb=allowThumb&&setting("thumb_mode",0)==1;candidateBar=setting("candidate_bar",1)==1;light=pref.getBoolean("light",false);layoutKeys(getWidth(),getHeight());requestLayout();invalidate();}
  void update(boolean k,boolean sh,boolean sy){if(ko==k&&shift==sh&&sym==sy)return;ko=k;shift=sh;if(sym!=sy)extraSymbols=false;sym=sy;layoutKeys(getWidth(),getHeight());invalidate();}
- @Override protected void onMeasure(int w,int h){int width=MeasureSpec.getSize(w);int height=(int)dp(setting("height",getResources().getConfiguration().orientation==2?250:280));setMeasuredDimension(width,height+(int)dp(candidateBar?60:30)+(thumb?(int)thumbBottom():0));}
+ @Override protected void onMeasure(int w,int h){int width=MeasureSpec.getSize(w);int height=(int)dp(setting("height",getResources().getConfiguration().orientation==2?250:280));if(thumb){setMeasuredDimension(width,Math.round(fanHeight(width))+(int)(candidateBar?dp(30):0));}else setMeasuredDimension(width,height+(int)dp(candidateBar?60:30));}
  @Override protected void onSizeChanged(int w,int h,int ow,int oh){layoutKeys(w,h);}
  String[][] rows(){
   String[] nums=(topSymbols?"% ? ! @ # & * ( ) / TOP":"1 2 3 4 5 6 7 8 9 0 TOP").split(" ");
@@ -41,13 +41,14 @@ final class Keys extends View {
  float weight(String s){float base=s.equals("SPACE")?4.9f:(s.equals("한/영")||s.equals("⌫")||s.equals("⇧")||s.equals("↵")?1.25f:s.equals("TOP")?1.1f:1f);return base*(adjustable(s)?setting("w_"+s,100)/100f:1f);}
  void layoutKeys(int w,int h){
   list.clear();if(w==0||h==0)return;
+  if(thumb){layoutFan(w,h);return;}
   String[][] rows=rows();float margin=dp(5),gap=dp(4),toolbar=dp(30),candidateHeight=candidateBar?dp(30):0,height=(h-toolbar-candidateHeight-margin*2-gap*4)/5f;
   if(height<=0)return;
   String[] tools={"⚙","PASTE","SNIP","AI","TRANSLATE","UNDO","REDO","LEFT","RIGHT",allowThumb?"ONE_HAND":"⌨","HIDE"};
   float tw=(w-2*margin)/tools.length;
   for(int i=0;i<tools.length;i++)list.add(new Key(tools[i],new RectF(margin+i*tw,dp(1),margin+(i+1)*tw,toolbar-dp(2)),true));
   if(candidateBar){float cw=(w-2*margin)/3;for(int i=0;i<3;i++)list.add(new Key("CAND"+i,new RectF(margin+i*cw,toolbar,margin+(i+1)*cw,toolbar+candidateHeight-dp(1)),true));}
-  if(thumb){layoutThumb(w,h,toolbar+candidateHeight);return;}
+  
   float y=toolbar+candidateHeight+margin;
   float edge=(w-margin*2)*setting("edge_inset",2)/100f;
   float home=(w-margin*2)*setting("home_inset",5)/100f;
@@ -59,48 +60,65 @@ final class Keys extends View {
    y+=height+gap;
   }
  }
- // T1: keep the existing two-set QWERTY order; bend rows into the measured right-thumb envelope.
- float thumbBottom(){android.content.res.Configuration c=getResources().getConfiguration();return c.orientation==2?dp(10):dp(Math.min(84,c.screenHeightDp*0.105f));}
- void layoutThumb(int w,int h,float top){
+ // R13: exact R12M paths, uniformly scaled and anchored to the right.
+ float fanHeight(int w){
+  float scale=Math.min(1f,setting("height",getResources().getConfiguration().orientation==2?250:280)/(getResources().getConfiguration().orientation==2?250f:280f));
+  return Math.min(w*321f/375f*scale,dp(getResources().getConfiguration().screenHeightDp*.64f)-(candidateBar?dp(30):0));
+ }
+ void layoutFan(int w,int h){
+  if(fan==null)fan=new ThumbLayout(getContext());
+  float top=candidateBar?dp(30):0;
+  if(candidateBar){float cw=(w-dp(10))/3;for(int i=0;i<3;i++)list.add(new Key("CAND"+i,new RectF(dp(5)+i*cw,0,dp(5)+(i+1)*cw,top-dp(1)),true));}
+  float sc=Math.min(w/375f,(h-top)/321f);if(sc<=0)return;
+  float ox=w-375f*sc,oy=h-321f*sc;
   String[][] r=rows();
-  // Move delete above enter on the right edge, leaving the lower-right corner clear.
-  r[1]=Arrays.copyOf(r[1],r[1].length+1);r[1][r[1].length-1]="⌫";
-  r[2]=Arrays.copyOf(r[2],r[2].length+1);r[2][r[2].length-1]="↵";
-  r[3]=Arrays.copyOf(r[3],r[3].length-1);
-  r[4]=Arrays.copyOf(r[4],r[4].length-1);
-  float left=w*.275f,right=w*.955f,span=right-left;
-  float gap=dp(3),margin=dp(5),arc=Math.min(dp(38),span*.17f);
-  float kh=(h-top-2*margin-thumbBottom()-arc-4*gap)/5f;
-  if(kh<=0)return;
-  // Same curve function for every row prevents neighboring rows overlapping.
-  float[] starts={.12f,0f,.025f,.065f,.10f};
-  float[] ends={1f,1f,1f,.94f,.86f};
-  for(int i=0;i<r.length;i++){
-   float a=left+span*starts[i],b=left+span*ends[i];
-   float total=0;for(String s:r[i])total+=s.equals("SPACE")?3.5f:s.equals("⌫")||s.equals("↵")?1.2f:1f;
-   float available=b-a-gap*(r[i].length-1),x=a;
-   if(available<=0)continue;
-   for(String s:r[i]){
-    float weight=s.equals("SPACE")?3.5f:s.equals("⌫")||s.equals("↵")?1.2f:1f;
-    float kw=available*weight/total,cx=x+kw*.5f;
-    float t=Math.max(0,Math.min(1,(cx-left)/span));
-    float y=top+margin+i*(kh+gap)+arc*(1-t)*(1-t);
-    list.add(new Key(s,new RectF(x,y,x+kw,y+kh)));x+=kw+gap;
-   }
+  for(ThumbLayout.Shape shape:fan.shapes){
+   int row=shape.row,index=shape.index;String s;
+   if(row==5)s=index==0?"FAN_MENU":"ONE_HAND";
+   else if(row==4){String[] bottom={"한/영","!?",",","SPACE",".","↵"};s=bottom[index];}
+   else s=r[row][index];
+   Path path=new Path(shape.path);Matrix m=new Matrix();m.setScale(sc,sc);m.postTranslate(ox,oy);path.transform(m);
+   RectF b=new RectF();path.computeBounds(b,true);
+   Key key=new Key(s,b,row==5);key.path=path;key.labelX=ox+shape.x*sc;key.labelY=oy+shape.y*sc;
+   key.fontSize=(row==0?15:row==4?(index==0?9:index==1?11:index==3?15:19):row==5?(index==0?19:14):19)*sc;
+   key.fanFunction=row>=4;key.region=new Region();key.region.setPath(path,new Region(0,0,w,h));list.add(key);
   }
  }
- Key hitThumb(float x,float y){
-  // Direct hit first; blank areas must not generate accidental characters.
-  for(Key k:list)if(k.b.contains(x,y))return k;
-  Key best=null;float bestDist=Float.MAX_VALUE;
-  for(Key k:list){
-   if(k.tool)continue;
-   float dx=Math.max(0,Math.max(k.b.left-x,x-k.b.right));
-   float dy=Math.max(0,Math.max(k.b.top-y,y-k.b.bottom));
-   float d=dx*dx+dy*dy;
-   if(d<=dp(2)*dp(2)&&d<bestDist){best=k;bestDist=d;}
+ Key hitThumb(float x,float y){for(Key key:list){if(key.path!=null?key.region.contains((int)x,(int)y):key.b.contains(x,y))return key;}return null;}
+ Region fanTouchable(){Region region=new Region();for(Key key:list){if(key.region!=null)region.op(key.region,Region.Op.UNION);else region.op((int)key.b.left,(int)key.b.top,(int)Math.ceil(key.b.right),(int)Math.ceil(key.b.bottom),Region.Op.UNION);}return region;}
+ void showFanMenu(){
+  android.widget.PopupMenu menu=new android.widget.PopupMenu(getContext(),this);
+  String[] ids={"⚙","PASTE","SNIP","AI","TRANSLATE","UNDO","REDO","LEFT","RIGHT","TOP","⌨","HIDE"};
+  String[] names={"설정","붙여넣기","단축 문구","AI 교정","번역","실행 취소","다시 실행","왼쪽","오른쪽","숫자 / 상단 기호","키보드 선택","키보드 숨기기"};
+  for(int i=0;i<ids.length;i++)menu.getMenu().add(0,i+1,i,names[i]);
+  String extra=sym?rows()[2][9]:null;if(extra!=null)menu.getMenu().add(0,99,99,extra);
+  menu.setOnMenuItemClickListener(item->{int id=item.getItemId();if(id==99){emit(extra,false);return true;}if(id>0&&id<=ids.length){emit(ids[id-1],false);return true;}return false;});
+  menu.show();
+ }
+ void drawFan(Canvas c){
+  int mode=setting("rgb_mode",0);long now=SystemClock.uptimeMillis();rgb.prune(now);
+  float speed=setting("rgb_speed",50)/50f,intensity=setting("rgb_brightness",65)/100f;int hue=setting("rgb_hue",195);
+  for(Key key:list){
+   if(key.path==null){fanPaint.setColor(light?0xffcbd6d8:0xff303b43);c.drawRoundRect(key.b,dp(4),dp(4),fanPaint);continue;}
+   fanPaint.setStyle(Paint.Style.STROKE);fanPaint.setStrokeWidth(Math.max(.9f,dp(1.25f)));fanPaint.setStrokeJoin(Paint.Join.ROUND);fanPaint.setColor(0xff111019);c.drawPath(key.path,fanPaint);fanPaint.setStyle(Paint.Style.FILL);
   }
-  return best;
+  for(Key key:list){
+   boolean pressed=active.indexOfValue(key.s)>=0;
+   if(key.path!=null){
+    int start=key.fanFunction?0xff51436a:0xff454052,end=key.fanFunction?0xff282137:0xff181722;
+    if(light){start=key.fanFunction?0xffcbd6d8:0xffffffff;end=key.fanFunction?0xffb5c5c7:0xffe4e9e9;}
+    if(mode>0){float e=rgb.energy(key,mode,now,speed,getWidth(),dp(1))*intensity;float hh=rgb.hue(key.labelX,now,speed,mode,hue,getWidth());start=rgb.color(hh,.55f,.20f+.24f*e,1);end=rgb.color(hh,.5f,.12f+.18f*e,1);}
+    if(pressed){start=0xff7961a1;end=0xff59467c;}
+    fanPaint.setShader(new LinearGradient(key.b.left,key.b.top,key.b.left+key.b.width()*.3f,key.b.bottom,start,end,Shader.TileMode.CLAMP));c.drawPath(key.path,fanPaint);fanPaint.setShader(null);
+    fanPaint.setStyle(Paint.Style.STROKE);fanPaint.setStrokeWidth(Math.max(.5f,key.fontSize/19f*.9f));fanPaint.setColor(light?0xff81949a:0xffa78acb);c.drawPath(key.path,fanPaint);fanPaint.setStyle(Paint.Style.FILL);
+   }
+   String label=key.s.equals("FAN_MENU")?"☰":key.s.equals("SPACE")?"SPACE":key.s.equals("!?")?(sym?"가나다":"기호"):display(key);
+   fanPaint.setTypeface(Typeface.create("sans-serif-medium",0));fanPaint.setTextAlign(Paint.Align.CENTER);fanPaint.setTextSize(key.path==null?dp(13):key.fontSize);fanPaint.setColor(light&&mode==0&&!pressed?0xff1b353a:Color.WHITE);
+   while(fanPaint.getTextSize()>dp(8)&&fanPaint.measureText(label)>key.b.width()-dp(3))fanPaint.setTextSize(fanPaint.getTextSize()-1);
+   Paint.FontMetrics fm=fanPaint.getFontMetrics();float x=key.path==null?key.b.centerX():key.labelX,y=key.path==null?key.b.centerY():key.labelY;
+   if(key.path!=null){c.save();c.clipPath(key.path);c.drawText(label,x,y-(fm.ascent+fm.descent)/2,fanPaint);c.restore();}else{c.save();c.clipRect(key.b);c.drawText(label,x,y-(fm.ascent+fm.descent)/2,fanPaint);c.restore();}
+  }
+  if(mode>0&&isShown()&&getWindowVisibility()==VISIBLE&&(mode==1||mode==4||rgb.hasPulses()))postInvalidateDelayed(33);
  }
  String display(Key k){
   if(k.s.startsWith("CAND")){int i=k.s.charAt(4)-48;return i<candidates.length?candidates[i]:"";}
@@ -118,7 +136,7 @@ final class Keys extends View {
   int i=primary.indexOf(s);return i>=0?String.valueOf(extras.charAt(i)):null;
  }
  @Override protected void onDraw(Canvas c){
-  super.onDraw(c);int mode=setting("rgb_mode",0);long now=SystemClock.uptimeMillis();
+  super.onDraw(c);if(thumb){drawFan(c);return;}int mode=setting("rgb_mode",0);long now=SystemClock.uptimeMillis();
   float intensity=setting("rgb_brightness",65)/100f,speed=setting("rgb_speed",50)/50f;
   int hue=setting("rgb_hue",195);
   rgb.prune(now);c.drawColor(mode>0?0xff0b101a:light?0xffe4e9e9:0xff171b20);
@@ -165,7 +183,7 @@ final class Keys extends View {
  void emit(String s,boolean repeating){
   long now=SystemClock.uptimeMillis();int debounce=setting("debounce",0);
   if(!repeating&&debounce>0&&s.equals(lastKey)&&now-lastTime<debounce)return;
-  lastTime=now;lastKey=s;if(s.equals("ONE_HAND")){thumb=!thumb;pref.edit().putInt(profile()+"thumb_mode",thumb?1:0).apply();layoutKeys(getWidth(),getHeight());requestLayout();invalidate();}else if(s.equals("MORE")){extraSymbols=!extraSymbols;layoutKeys(getWidth(),getHeight());invalidate();}else if(s.equals("TOP")){topSymbols=!topSymbols;layoutKeys(getWidth(),getHeight());invalidate();}else tap.on(s);
+  lastTime=now;lastKey=s;if(s.equals("FAN_MENU")){showFanMenu();}else if(s.equals("ONE_HAND")){thumb=!thumb;pref.edit().putInt(profile()+"thumb_mode",thumb?1:0).apply();layoutKeys(getWidth(),getHeight());requestLayout();invalidate();}else if(s.equals("MORE")){extraSymbols=!extraSymbols;layoutKeys(getWidth(),getHeight());invalidate();}else if(s.equals("TOP")){topSymbols=!topSymbols;layoutKeys(getWidth(),getHeight());invalidate();}else tap.on(s);
   vibrateKey();
   if(setting("sound",0)==1){AudioManager a=(AudioManager)getContext().getSystemService(Context.AUDIO_SERVICE);if(a!=null)a.playSoundEffect(AudioManager.FX_KEY_CLICK,0.35f);}
  }
