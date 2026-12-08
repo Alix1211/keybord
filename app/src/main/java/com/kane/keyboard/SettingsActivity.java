@@ -89,7 +89,7 @@ public class SettingsActivity extends Activity{
  toggle("두 번 이상 확인한 오타 자동 교정 (스페이스 입력 시)","auto_confirmed",0);
  }
  void extrasPage(){
- label("키보드 및 부가기능 · R10",18);
+ label("키보드 및 부가기능 · R11-T1",18);
  button("키보드 활성화",()->startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)));
  button("기본 키보드 선택",()->((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showInputMethodPicker());
  Switch theme=new Switch(this);theme.setText("밝은 키보드");theme.setChecked(p.getBoolean("light",false));theme.setOnCheckedChangeListener((v,on)->{p.edit().putBoolean("light",on).apply();preview.reload();});root.addView(theme);

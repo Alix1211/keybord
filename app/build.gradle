@@ -2,7 +2,7 @@ plugins { id 'com.android.application' }
 android {
     namespace 'com.kane.keyboard'
     compileSdk 35
-    defaultConfig { applicationId 'com.kane.keyboard'; minSdk 23; targetSdk 34; versionCode 10; versionName '1.9-R10' }
+    defaultConfig { applicationId 'com.kane.keyboard'; minSdk 23; targetSdk 34; versionCode 11; versionName '1.10-R11-T1' }
     if (System.getenv('KANE_KEYSTORE')) {
         signingConfigs {
             kane {
