@@ -1,0 +1,75 @@
+name: Prune temporary build artifacts
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '37 19 * * *'
+  push:
+    branches: [main]
+    paths: ['.github/workflows/prune-build-artifacts.yml']
+permissions:
+  actions: write
+  contents: read
+concurrency:
+  group: prune-temporary-build-artifacts
+  cancel-in-progress: false
+jobs:
+  prune:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Preserve recent successful builds and delete older temporary artifacts
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import collections, json, os, urllib.request, urllib.error, re
+          repo = os.environ['GITHUB_REPOSITORY']
+          base = 'https://api.github.com/repos/' + repo
+          headers = {'Authorization': 'Bearer ' + os.environ['GH_TOKEN'],
+                     'Accept': 'application/vnd.github+json',
+                     'X-GitHub-Api-Version': '2022-11-28'}
+          def api(path, method='GET'):
+              with urllib.request.urlopen(urllib.request.Request(base + path, headers=headers, method=method), timeout=30) as r:
+                  return json.load(r) if method == 'GET' else None
+          def pages(path, key):
+              out = []
+              for page in range(1, 101):
+                  batch = api(path + ('&' if '?' in path else '?') + f'per_page=100&page={page}')[key]
+                  out.extend(batch)
+                  if len(batch) < 100:
+                      return out
+              raise RuntimeError('Pagination limit; refusing to delete')
+          artifacts = pages('/actions/artifacts', 'artifacts')
+          runs = {r['id']: r for r in pages('/actions/runs', 'workflow_runs')}
+          allowed = re.compile(r'KANE_KEYBOARD_R[0-9]+(?:_[0-9]+|_T[0-9]+)?', re.I)
+          candidates = []
+          groups = collections.defaultdict(dict)
+          for a in artifacts:
+              meta = a.get('workflow_run') or {}
+              run = runs.get(meta.get('id'))
+              if a.get('expired') or not allowed.fullmatch(a['name']) or not run:
+                  continue
+              if run.get('status') != 'completed' or not run.get('head_branch') or (run.get('head_repository') or {}).get('full_name') != repo:
+                  continue
+              key = (run['head_branch'], run['workflow_id'])
+              groups[key][run['id']] = run
+              candidates.append((a, run, key))
+          keep = set()
+          for key, group in groups.items():
+              ordered = sorted(group.values(), key=lambda r: (r['created_at'], r['id']), reverse=True)
+              successful = [r for r in ordered if r.get('conclusion') == 'success']
+              # If fewer than two successful builds exist, do not delete any from this group.
+              keep.update(r['id'] for r in (successful[:2] if len(successful) >= 2 else ordered))
+              # Preserve the latest run even if it failed, for diagnosis.
+              keep.add(ordered[0]['id'])
+          deleted = total = 0
+          for a, run, key in candidates:
+              if run['id'] in keep:
+                  continue
+              api('/actions/artifacts/' + str(a['id']), 'DELETE')
+              deleted += 1
+              total += a['size_in_bytes']
+              print('Deleted temporary artifact', a['id'], a['name'], a['size_in_bytes'])
+          print(f'Deleted {deleted} artifacts; {total} bytes. Source, release assets and Pages are untouched.')
+          PY
